@@ -447,11 +447,10 @@ export class Client {
     }
     // Remember which rooms to fetch first next time.
     session.roomsLoaded.then(() => {
-      const profile = [...session.rooms.values()].find((room) => room.type === "org.matrix.msc3815.profile");
       const home = client.getAccountData("org.matrix.msc3815.world.home" as never)?.getContent() as
         | { room_id?: string }
         | undefined;
-      setStartRooms(info.userId, [profile?.id, typeof home?.room_id === "string" ? home.room_id : undefined]);
+      setStartRooms(info.userId, [typeof home?.room_id === "string" ? home.room_id : undefined]);
     });
     // Rooms come with only their latest few events; chats page back for more when they're opened.
     await client.startClient({ lazyLoadMembers: true, initialSyncLimit: 3, slidingSync });

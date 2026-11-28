@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { useSetAtom } from "jotai";
+import { User, UserEvent } from "matrix-js-sdk";
 
-import { Session, Client, SyncStatus, Room, RoomVisibility, RoomType } from "../../matrix";
-import { getMxIdUsername, getProfileRoom, waitToCreateRoom } from "../utils/matrixUtils";
+import { Session, Client } from "../../matrix";
+import { getMxIdUsername } from "../utils/matrixUtils";
 import { useIsMounted } from "./useIsMounted";
 import { userProfileAtom } from "../state/userProfile";
 
+/**
+ * Keeps `userProfileAtom` (your display name and picture) up to date: read from your profile at sign-in, then
+ * followed as it changes (here or on another device: the SDK updates its User from your member events).
+ */
 export function useUserProfile(client: Client, session?: Session) {
   const setUserProfile = useSetAtom(userProfileAtom);
   const isMounted = useIsMounted();
-  const [profileRoom, setProfileRoom] = useState<Room>();
 
   const updateProfile = useCallback(
     (userId: string, displayName?: string, avatarUrl?: string) => {
@@ -22,111 +26,28 @@ export function useUserProfile(client: Client, session?: Session) {
     [setUserProfile]
   );
 
-  const updateFromServer = useCallback(
-    (session: Session) => {
-      session.hsApi
-        .profile(session.userId)
-        .response()
-        .then((data) => {
-          if (!isMounted()) return;
-          updateProfile(session.userId, data.displayname, data.avatar_url);
-        })
-        .catch(() => {
-          // Silence error since not all users have profile routes
-        });
-    },
-    [isMounted, updateProfile]
-  );
-
-  const listenProfileChange = useCallback(
-    async (session: Session, profileRoom: Room) => {
-      setProfileRoom(profileRoom);
-      const memberObserver = await profileRoom.observeMember(session.userId);
-
-      const unSubs = memberObserver?.subscribe((member) => {
-        if (member.membership !== "join") unSubs?.();
-
-        const { avatarUrl, displayName } = member;
-        updateProfile(session.userId, avatarUrl, displayName);
-      });
-    },
-    [updateProfile, setProfileRoom]
-  );
-
-  const initProfileRoom = useCallback(
-    async (session: Session) => {
-      let profileRoom = getProfileRoom(session.rooms);
-      if (!profileRoom) {
-        // Not seen yet doesn't mean it doesn't exist: wait until every room has loaded before making one.
-        await session.roomsLoaded;
-        profileRoom = getProfileRoom(session.rooms);
-      }
-
-      if (profileRoom) {
-        listenProfileChange(session, profileRoom);
-      } else {
-        const roomBeingCreated = session.createRoom({
-          type: RoomType.Profile,
-          visibility: RoomVisibility.Private,
-          name: "Buzzar - Profile",
-          topic: "This room contain profile information.",
-          isEncrypted: false,
-          isFederationDisabled: false,
-          powerLevelContentOverride: {
-            invite: 100,
-            kick: 100,
-            ban: 100,
-            redact: 100,
-            state_default: 100,
-            events_default: 100,
-            users_default: 0,
-            // Buzzar: no `users` entry. The server already gives the creator PL 100, and room v12 (matrix.org's
-            // current default) rejects power levels that list a creator.
-          },
-        });
-
-        const profileRoom = await waitToCreateRoom(session, roomBeingCreated);
-        if (!profileRoom) {
-          window.setTimeout(() => window.location.reload());
-          return;
-        }
-        listenProfileChange(session, profileRoom);
-      }
-    },
-    [listenProfileChange]
-  );
-
   useEffect(() => {
-    let unSubs: () => void;
-    const { sync } = client;
-    if (!session) {
-      setProfileRoom(undefined);
-      return;
-    }
-
-    updateProfile(session.userId);
-    updateFromServer(session);
-
-    // Make sure catchup sync has completed
-    // so we don't create redundant profile room.
-    if (sync.status.get() === "Syncing" || getProfileRoom(session.rooms)) {
-      initProfileRoom(session);
-    } else {
-      let prevStatus: SyncStatus = sync.status.get();
-      unSubs = sync.status.subscribe((syncStatus) => {
-        if (prevStatus === syncStatus) return;
-        prevStatus = syncStatus;
-        if (syncStatus === "Syncing") {
-          initProfileRoom(session);
-          unSubs?.();
-        }
+    if (!session) return;
+    const { userId } = session;
+    updateProfile(userId);
+    session.hsApi
+      .profile(userId)
+      .response()
+      .then((data) => {
+        if (isMounted()) updateProfile(userId, data.displayname, data.avatar_url);
+      })
+      .catch(() => {
+        // Silence error since not all users have profile routes
       });
-    }
+
+    const user = session.client.getUser(userId);
+    const onChange = (_event: unknown, changed: User) => updateProfile(userId, changed.displayName, changed.avatarUrl);
+    user?.on(UserEvent.DisplayName, onChange);
+    user?.on(UserEvent.AvatarUrl, onChange);
     return () => {
-      unSubs?.();
+      user?.off(UserEvent.DisplayName, onChange);
+      user?.off(UserEvent.AvatarUrl, onChange);
       updateProfile("@dummy:server.xyz");
     };
-  }, [client, session, updateProfile, updateFromServer, initProfileRoom]);
-
-  return profileRoom;
+  }, [client, session, updateProfile, isMounted]);
 }

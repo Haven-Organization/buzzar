@@ -108,7 +108,6 @@ export const ROOM_SUBSCRIPTION_STATE = [
   ["m.room.pinned_events", ""],
   ["m.space.parent", "*"],
   ["m.world", ""],
-  ["org.matrix.msc3815.world.profile", ""],
   ["msc3948.repository_room.featured_world", "*"],
   ["msc3948.repository_room.featured_room", "*"],
   ["msc3948.repository_room.featured_scene", "*"],

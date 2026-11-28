@@ -117,7 +117,7 @@ const KIND_LABEL: Record<ModelKind, string> = { avatar: "Avatar", world: "World"
 /** A .glb/.vrm posted in chat: what it is, a preview, and what you can do with it. */
 function ChatModelEmbed({ mxc, name, size }: { mxc: string; name: string; size?: number }) {
   const openDetails = useOpenDetailsFromChat();
-  const { session, profileRoom } = useMatrix(true);
+  const { session } = useMatrix(true);
   const getAuth = useAuth();
   const { worldId, entered } = useAtomValue(worldAtom);
   const setOverlayWindow = useSetAtom(overlayWindowAtom);
@@ -237,13 +237,6 @@ function ChatModelEmbed({ mxc, name, size }: { mxc: string; name: string; size?:
       const auth = await getAuth();
       const content = await avatarContent();
       await setProfileAvatar(auth, session.userId, content);
-      // Keep Third Room's legacy (private) profile state in sync for compatibility, when that room exists.
-      if (profileRoom) {
-        await session.hsApi.sendState(profileRoom.id, "org.matrix.msc3815.world.profile", "", {
-          avatar_url: content.url,
-          avatar_preview_url: content.preview_url,
-        });
-      }
       // Like Wear on the Avatars screen: your default, and this world too (dropping a choice just for here).
       if (entered && worldId) {
         await setWorldAvatar(auth, worldId, session.userId, undefined);

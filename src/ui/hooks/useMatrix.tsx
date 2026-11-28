@@ -1,13 +1,12 @@
 import { createContext, useContext } from "react";
 
-import { Platform, Client, Session, ILogger, Room, ILoginMethod } from "../../matrix";
+import { Platform, Client, Session, ILogger, ILoginMethod } from "../../matrix";
 
 /** The app's Matrix context: the client, the signed-in session and the browser services they share. */
 export interface MatrixContext {
   client: Client;
   platform: Platform;
   session?: Session;
-  profileRoom?: Room;
   logger: ILogger;
   /** Unused; kept so callers that pass it along still compile. */
   urlRouter: undefined;
@@ -17,7 +16,6 @@ export interface MatrixContext {
 
 export interface AuthenticatedMatrixContext extends MatrixContext {
   session: Session;
-  profileRoom: Room;
 }
 
 export const MatrixContext = createContext<MatrixContext | undefined>(undefined);

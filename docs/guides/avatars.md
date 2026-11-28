@@ -71,7 +71,7 @@ Buzzar only uses standard Matrix features, so nothing depends on a Buzzar server
 
 **Older Buzzar versions** used the key `software.haven.avatar`. Buzzar still reads it when the new key is missing, and removes it the next time it saves your avatar there.
 
-**Third Room's old storage.** When you **Save as Default** and you have a Third Room profile room, Buzzar also writes `avatar_url` and `avatar_preview_url` into that room's `org.matrix.msc3815.world.profile` state event, which is where Third Room's own avatar editor saved them.
+**Third Room's old storage.** Third Room kept your avatar in a private "profile room" (room type `org.matrix.msc3815.profile`, state event `org.matrix.msc3815.world.profile`). Buzzar doesn't create, read or update that room; your profile field above is the only place your default avatar is kept. If you have one from Third Room, you can leave it.
 
 Uploaded files go to your homeserver's media repository, and Buzzar downloads avatars with authenticated media.
 
@@ -161,5 +161,5 @@ To test an avatar without a Matrix account, run Buzzar locally and open `/viewer
 Buzzar and Third Room can be in the same world, but they don't see each other's avatars:
 
 - **Third Room clients** draw every player with the built-in Default rig. They ignore `software.haven.world.avatar` in profiles and member events, so a Buzzar player looks like the Default rig to them.
-- **Buzzar** doesn't read Third Room's `org.matrix.msc3815.world.profile` avatar when choosing what to show, because Third Room never let other players see that event: it lived in a private profile room. A Third Room player with no `software.haven.avatar` setting appears as the Default rig in Buzzar.
+- **Buzzar** doesn't read Third Room's `org.matrix.msc3815.world.profile` avatar when choosing what to show, because Third Room never let other players see that event: it lived in a private profile room. A Third Room player with no `software.haven.world.avatar` setting appears as the Default rig in Buzzar.
 - The extra key in your `m.room.member` event is ignored by Third Room and other Matrix clients.

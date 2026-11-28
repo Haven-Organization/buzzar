@@ -38,7 +38,7 @@ export function stripSaved(avatar: AvatarContent): AvatarContent {
 }
 
 export function useAvatarWardrobe() {
-  const { session, platform, client, profileRoom } = useMatrix(true);
+  const { session, platform, client } = useMatrix(true);
   const { worldId, entered } = useAtomValue(worldAtom);
   const inWorld = entered && !!worldId;
 
@@ -91,13 +91,6 @@ export function useAvatarWardrobe() {
       const content = await getContent(auth);
       if (scope === "everywhere") {
         await setProfileAvatar(auth, session.userId, content);
-        // Keep Third Room's legacy (private) profile state in sync for compatibility, when that room exists.
-        if (profileRoom && content) {
-          await session.hsApi.sendState(profileRoom.id, "org.matrix.msc3815.world.profile", "", {
-            avatar_url: content.url,
-            avatar_preview_url: content.preview_url,
-          });
-        }
       }
       if (inWorld) {
         await setWorldAvatar(auth, worldId!, session.userId, scope === "world" ? content : undefined);

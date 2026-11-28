@@ -67,6 +67,7 @@ const CATEGORIES: SettingsNavItem<SettingsCategory>[] = [
 export function UserProfileOverview() {
   const { session, platform } = useMatrix(true);
   const { displayName, avatarUrl } = useAtomValue(userProfileAtom);
+  const setUserProfile = useSetAtom(userProfileAtom);
   const setOverlayWindow = useSetAtom(overlayWindowAtom);
 
   const [newDisplayName, setNewDisplayName] = useState(displayName);
@@ -118,15 +119,20 @@ export function UserProfileOverview() {
     evt.preventDefault();
     setOverlayWindow({ type: OverlayWindow.None });
     const name = evt.currentTarget.displayName.value.trim() as string;
+    // Shown here straight away (it used to wait for the change to come back from a private profile room).
+    let profile = { userId: session.userId, displayName, avatarUrl };
     if (name !== displayName && name !== "") {
-      session.hsApi.setProfileDisplayName(session.userId, name);
+      await session.hsApi.setProfileDisplayName(session.userId, name).response();
+      profile = { ...profile, displayName: name };
+      setUserProfile(profile);
     }
     if (isAvatarChanged) {
       let mxc = "";
       if (typeof avatarData.blob === "object") {
         mxc = (await uploadAttachment(session.hsApi, avatarData.blob)) ?? "";
       }
-      session.hsApi.setProfileAvatarUrl(session.userId, mxc);
+      await session.hsApi.setProfileAvatarUrl(session.userId, mxc).response();
+      setUserProfile({ ...profile, avatarUrl: mxc || undefined });
     }
   };
   const handleReset = () => {

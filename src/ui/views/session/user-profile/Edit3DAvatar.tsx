@@ -41,7 +41,7 @@ interface Edit3DAvatarProps {
 }
 
 export function Edit3DAvatar({ renderTrigger, open, onOpenChange }: Edit3DAvatarProps) {
-  const { session, profileRoom, client, platform } = useMatrix(true);
+  const { session, client, platform } = useMatrix(true);
   const world = useAtomValue(worldAtom);
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const isOpen = open ?? uncontrolledOpen;
@@ -131,13 +131,6 @@ export function Edit3DAvatar({ renderTrigger, open, onOpenChange }: Edit3DAvatar
 
       if (scope === "default") {
         await setProfileAvatar(auth, session.userId, content);
-        // Keep Third Room's legacy (private) profile state in sync for compatibility, when that room exists.
-        if (profileRoom) {
-          await session.hsApi.sendState(profileRoom.id, "org.matrix.msc3815.world.profile", "", {
-            avatar_url: content.url,
-            avatar_preview_url: content.preview_url,
-          });
-        }
       }
       // Profile changes aren't pushed to other clients live, so also update the world we're in.
       if (inWorld) {

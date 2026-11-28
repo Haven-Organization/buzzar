@@ -29,7 +29,6 @@ export enum RoomStatus {
 
 export enum RoomType {
   World,
-  Profile,
 }
 
 export enum RoomVisibility {
@@ -527,7 +526,6 @@ export class Session {
     if (options.alias) body.room_alias_name = options.alias;
     const creation: Record<string, unknown> = {};
     if (options.type === RoomType.World) creation.type = "org.matrix.msc3815.world";
-    if (options.type === RoomType.Profile) creation.type = "org.matrix.msc3815.profile";
     if (options.isFederationDisabled === true) creation["m.federate"] = false;
     if (Object.keys(creation).length) body.creation_content = creation;
     if (options.powerLevelContentOverride) body.power_level_content_override = options.powerLevelContentOverride;

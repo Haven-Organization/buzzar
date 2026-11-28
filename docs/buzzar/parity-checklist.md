@@ -358,7 +358,7 @@ replaced that with default-deny and consent (`src/engine/matrix/scriptConsent.ma
 
 ## 8. Matrix protocol and MSC plan
 
-- [ ] **Compatibility reader** for Third Room worlds: - read `org.matrix.msc3815.world`, falling back to `m.world`; - accept both `scene_preview_url` and `thumbnail_url`, and both `scene_from`/`from`; - read `max_member_object_cap`; - read the profile room `org.matrix.msc3815.world.profile`; - read account data `org.matrix.msc3815.world.home`.
+- [ ] **Compatibility reader** for Third Room worlds: - read `org.matrix.msc3815.world`, falling back to `m.world`; - accept both `scene_preview_url` and `thumbnail_url`, and both `scene_from`/`from`; - read `max_member_object_cap`; - read account data `org.matrix.msc3815.world.home`.
 - [ ] **Never rewrite** `org.matrix.msc3815.world` with Buzzar-only fields. Third Room's settings UI drops
       unknown fields, so Buzzar data goes in separate `software.haven.*` state events
       (`world.rules`, `world.zones`, `world.roles`, `role.<role_id>`, `world.portals`, `prop`, `avatar`, …).

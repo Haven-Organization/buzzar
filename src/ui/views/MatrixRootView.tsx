@@ -183,15 +183,14 @@ function useSession(client: Client, platform: Platform) {
   }, [client, session]);
 
   const oidcCompleteError = useOidcComplete(platform, login);
-  const profileRoom = useUserProfile(client, session);
+  useUserProfile(client, session);
 
-  const loading = loadingInitialSession || loggingIn || loggingOut || (session && !profileRoom);
+  const loading = loadingInitialSession || loggingIn || loggingOut;
   const error = initialSessionLoadError || errorLoggingIn || errorLoggingOut;
   const errorMsg = oidcCompleteError ?? error?.message;
 
   return {
     session,
-    profileRoom,
     loadInitialSession,
     login,
     logout,
@@ -218,7 +217,7 @@ export function MatrixRootView() {
     });
   }, [legacyChecked, platform]);
 
-  const { session, profileRoom, loadInitialSession, login, logout, loading, errorMsg } = useSession(client, platform);
+  const { session, loadInitialSession, login, logout, loading, errorMsg } = useSession(client, platform);
 
   useEffect(() => {
     // Signed out elsewhere (or the token was revoked): back to the login page.
@@ -236,11 +235,10 @@ export function MatrixRootView() {
       urlRouter: undefined,
       logger: platform.logger,
       session,
-      profileRoom,
       login,
       logout,
     }),
-    [client, platform, session, profileRoom, login, logout]
+    [client, platform, session, login, logout]
   );
 
   const loginPath = useMatch({ path: "/login" });
