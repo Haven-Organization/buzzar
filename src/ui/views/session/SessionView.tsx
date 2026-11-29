@@ -28,6 +28,8 @@ import { hudHiddenAtom } from "../../state/hud";
 import { FirefoxPerfAlert } from "./dialogs/FirefoxPerfAlert";
 import { DeviceVerificationDialog } from "./verification/DeviceVerificationDialog";
 import { useItemKeysSync } from "../../hooks/useItemKeys";
+import { useMainThreadContext } from "../../hooks/useMainThread";
+import { useImagePodiums } from "../../hooks/useImagePodiums";
 import { useCustomItemsSync, useItemClonesSync } from "../../hooks/useItemClones";
 import { useAutoRunSync } from "../../hooks/useAutoRun";
 import { ConfirmDialogHost } from "../components/confirm-dialog/ConfirmDialog";
@@ -139,6 +141,7 @@ function ItemKeysSync() {
   useItemKeysSync();
   useItemClonesSync();
   useCustomItemsSync();
+  useImagePodiums(useMainThreadContext());
   return null;
 }
 

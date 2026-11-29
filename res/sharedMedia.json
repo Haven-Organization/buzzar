@@ -19,6 +19,11 @@
     "sha256": "4538a2868a81a597f68b490f67c09741b4bbfeaf129926c6bdbe0bca36a2389e",
     "size": 66738
   },
+  "/gltf/items/water-gun.glb": {
+    "mxc": "mxc://matrix.org/cGbstIbiApAHXjLSHChaqRHr",
+    "sha256": "b6265ba0c1d1f079d979781554bcec3adab82bdc987b94aff9e4916c86569833",
+    "size": 3078732
+  },
   "/icon-512.png": {
     "mxc": "mxc://matrix.org/TsMYDXwwvDiCiXZLDfvoPNuT",
     "sha256": "ffb283acb2d777b93ee63d1099f33e555986a82223c9a0779eedb5417229c9b1",
@@ -35,8 +40,8 @@
     "size": 80423
   },
   "/worlds/home/home.glb": {
-    "mxc": "mxc://matrix.org/dIqhQAVbkWfhyWtwtWXQmMJQ",
-    "sha256": "9a4b986fd56208d13becc0c1e6ac35a8a67068b6fce4e78180425b6c23becbe7",
-    "size": 1794756
+    "mxc": "mxc://matrix.org/rQhEQcgcHVrnPuAvcGuVuyCa",
+    "sha256": "1d51e036b586bdd627ca461c75138724124581b0013984a93c2456cb8f51cc51",
+    "size": 1795172
   }
 }

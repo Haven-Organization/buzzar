@@ -50,8 +50,8 @@ export function OnboardingModal({ open, world, requestClose }: OnboardingModalPr
                 </Text>
                 <Text>This is your own private space, and you can always get back to it from the overlay.</Text>
                 <Text>
-                  Pick an avatar from the pedestals, take a seat by the campfire, or click the mirror to see yourself.
-                  Your other worlds are in the overlay too.
+                  Pick an avatar from the pedestals, grab the water gun, take a seat by the campfire, or click the
+                  mirror to see yourself. Your other worlds are in the overlay too.
                 </Text>
                 <Text>Have fun exploring Buzzar!</Text>
               </div>

@@ -2,6 +2,7 @@ import type { GLTFScreenExtension } from "../screenshare/screenShare.game";
 import type { GLTFVoiceExtension, GLTFVoiceZoneExtension } from "../audio/voice.common";
 import type { GLTFMirrorExtension } from "../../plugins/mirrors/mirrors.game";
 import type { GLTFAvatarPedestalExtension } from "../../plugins/avatar-pedestals/pedestals.game";
+import type { GLTFItemPodiumExtension } from "../../plugins/item-podiums/itemPodiums.game";
 import type { GLTFSeatExtension } from "../../plugins/seats/seats.game";
 import type { GLTFGrabbableExtension } from "../../plugins/scene-grabbables/grabbables.game";
 import type { GLTFTrampolineExtension } from "../player/trampolines";
@@ -589,6 +590,7 @@ export interface GLTFNode extends GLTFChildOfRootProperty {
     OMI_link?: GLTFLink;
     HAVEN_mirror?: GLTFMirrorExtension;
     HAVEN_avatar_pedestal?: GLTFAvatarPedestalExtension;
+    HAVEN_item_podium?: GLTFItemPodiumExtension;
     HAVEN_seat?: GLTFSeatExtension;
     HAVEN_grabbable?: GLTFGrabbableExtension;
     HAVEN_climbable?: GLTFClimbableExtension;

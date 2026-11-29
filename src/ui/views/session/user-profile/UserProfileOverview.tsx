@@ -46,6 +46,7 @@ import { SettingsNav, SettingsNavItem } from "./SettingsNav";
 import AvatarIC from "../../../../../res/ic/avatar.svg";
 import MicIC from "../../../../../res/ic/mic.svg";
 import DarkLightIC from "../../../../../res/ic/dark-light.svg";
+import { IMAGE_PODIUMS_KEY } from "../../../../plugins/podiums/podiumPreview.common";
 import { AvatarCullingSettings } from "./AvatarCullingSettings";
 import MouseIC from "../../../../../res/ic/mouse.svg";
 import PlanetIC from "../../../../../res/ic/planet.svg";
@@ -74,6 +75,7 @@ export function UserProfileOverview() {
   const [renderQuality, setRenderQuality] = useLocalStorage(LOCAL_STORAGE_RENDER_QUALITY, RenderQualitySetting.Auto);
   const [worldReveal, setWorldReveal] = useLocalStorage(LOCAL_STORAGE_WORLD_REVEAL, false);
   const [showWorldName, setShowWorldName] = useLocalStorage(LOCAL_STORAGE_SHOW_WORLD_NAME, false);
+  const [imagePodiums, setImagePodiums] = useLocalStorage(IMAGE_PODIUMS_KEY, false);
   const [shadowQuality, setShadowQuality] = useLocalStorage(LOCAL_STORAGE_SHADOW_QUALITY, ShadowQualitySetting.Auto);
   const shadowQualityOptions = useMemo(
     () => [
@@ -195,6 +197,13 @@ export function UserProfileOverview() {
                         <Text variant="b3" color="surface-low">
                           The world&apos;s name at the top of the screen. Off by default, to keep the view clear. Saved
                           in this browser.
+                        </Text>
+                      </SettingTile>
+                      <SettingTile label={<Label>Image Podium Previews</Label>}>
+                        <Switch checked={imagePodiums} onCheckedChange={setImagePodiums} />
+                        <Text variant="b3" color="surface-low">
+                          Always show avatar and Item podiums as a flatscreen with a picture instead of a 3D preview,
+                          which is faster. Worlds choose otherwise. Saved in this browser.
                         </Text>
                       </SettingTile>
                       <AvatarCullingSettings />

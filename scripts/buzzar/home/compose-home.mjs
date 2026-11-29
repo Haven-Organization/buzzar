@@ -150,6 +150,14 @@ for (const p of pedestals) {
   marker(`Pedestal ${p.avatar.name}`, [5.6, 0.32, p.z], yawQuat(-Math.PI / 2), { HAVEN_avatar_pedestal: { avatar: p.avatar, previewHeight: 1.2 } });
 }
 
+// --- The water gun's Item podium, in line with them ---
+box("Podium Water Gun", [1.1, 0.3, 1.1], [5.6, 0.17, 5], podium);
+marker("Item podium Water Gun", [5.6, 0.32, 5], yawQuat(-Math.PI / 2), {
+  HAVEN_item_podium: {
+    item: { uri: "buzzar-builtin:water-gun", name: "Water Gun", author: "Mr.Nein", license: "CC BY 4.0", description: "Hold to spray, pump it to refill." },
+  },
+});
+
 // --- Trees around the clearing, bushes and flowers along the plaza ---
 const TREES = ["tree_default", "tree_oak", "tree_detailed", "tree_fat", "tree_tall", "tree_default_dark", "tree_oak_dark", "tree_pineRoundB"];
 const placed = [];

@@ -2,7 +2,7 @@
  * Buzzar avatar pedestals (glTF node extension `HAVEN_avatar_pedestal`), like VRChat's avatar pedestals.
  *
  * The pedestal node marks the spot an avatar stands on (top of the podium), facing +Z. Buzzar adds:
- * - a live, idle-animated 3D preview of the avatar (scaled to `previewHeight`), and/or a picture,
+ * - a live, idle-animated 3D preview of the avatar (scaled to `previewHeight`), or a flatscreen with its picture,
  * - an info panel with the name, author, license and description,
  * - a clickable stand: pressing it switches *your* avatar in this world (handled on the main thread by
  *   updating your own member event, see src/engine/avatar/avatar.main.ts).
@@ -48,6 +48,15 @@ import {
 } from "../../engine/resource/schema";
 import { addUIElementChild } from "../../engine/ui/ui.game";
 import { addInteractableComponent } from "../interaction/interaction.game";
+import { PodiumForm } from "../podiums/podiumPreview.common";
+import {
+  bundledPicture,
+  embeddedPicture,
+  PodiumPreview,
+  setPreviewModel,
+  updatePodiumPreview,
+} from "../podiums/podiumPreview.game";
+import { getBuiltinItemByMxc } from "../spawnables/builtinItems";
 
 /** glTF node extension `HAVEN_avatar_pedestal`. */
 export interface GLTFAvatarPedestalExtension {
@@ -59,9 +68,9 @@ export interface GLTFAvatarPedestalExtension {
     license?: string;
     description?: string;
   };
-  /** What to show: a live 3D model (default), only the picture, or nothing but the panel. */
-  preview?: "model" | "image" | "none";
-  /** glTF image index for a picture shown on the info panel. */
+  /** What to show: a live 3D model, a flatscreen with the picture, or nothing but the panel. Default: the file's. */
+  preview?: PodiumForm;
+  /** glTF image index of the avatar's picture, for the flatscreen and the info panel. */
   image?: number;
   /** Height of the 3D preview in metres. Default 1.2. */
   previewHeight?: number;
@@ -74,7 +83,7 @@ interface PedestalState {
   name: string;
   gltfUrl: string;
   previewHeight: number;
-  showModel: boolean;
+  preview: PodiumPreview;
 }
 
 interface PedestalModuleState {
@@ -91,12 +100,11 @@ export const AvatarPedestalModule = defineModule<GameContext, PedestalModuleStat
     return registerMessageHandler(ctx, MediaConfigMessage, (ctx: GameContext, message: MediaConfigMessageType) => {
       const module = getModule(ctx, AvatarPedestalModule);
       module.homeserver = message.homeserver;
-      // Buzzar: mxc:// pedestals that loaded before we knew the homeserver get resolved (and previewed) now,
-      // instead of staying blank.
+      // Buzzar: mxc:// pedestals that loaded before we knew the homeserver get resolved now (AvatarPedestalSystem
+      // then previews them), instead of staying blank.
       for (const pedestal of module.pedestals) {
         if (pedestal.url || !pedestal.uri?.startsWith("mxc://")) continue;
         pedestal.url = resolvePedestalUri(pedestal.uri, pedestal.gltfUrl, module.homeserver);
-        if (pedestal.url) loadPedestalPreview(ctx, pedestal);
       }
     });
   },
@@ -104,6 +112,9 @@ export const AvatarPedestalModule = defineModule<GameContext, PedestalModuleStat
 
 /** Buzzar: a loadable URL for an mxc:// file (undefined until the main thread has said which homeserver to use). */
 export function resolveMxcUri(ctx: GameContext, mxc: string): string | undefined {
+  // Items bundled with Buzzar are loaded from their bundled files.
+  const builtin = getBuiltinItemByMxc(mxc);
+  if (builtin) return new URL(builtin.path, self.location.origin).href;
   const { homeserver } = getModule(ctx, AvatarPedestalModule);
   return homeserver ? mxcToHttp(mxc, homeserver) : undefined;
 }
@@ -124,9 +135,10 @@ export function resolvePedestalUri(uri: string, gltfUrl: string, homeserver?: st
   }
 }
 
+const DEFAULT_AVATAR_PREVIEW = "/avatars/previews/default.png";
 const DEFAULT_PREVIEW_HEIGHT = 1.2;
-const PANEL_SIZE: [number, number] = [0.9, 0.5];
-const PANEL_GAP = 0.2;
+export const PANEL_SIZE: [number, number] = [0.9, 0.5];
+export const PANEL_GAP = 0.2;
 const PANEL_PIXELS: [number, number] = [540, 300];
 
 export function addAvatarPedestal(
@@ -134,7 +146,8 @@ export function addAvatarPedestal(
   node: RemoteNode,
   extension: GLTFAvatarPedestalExtension,
   gltfUrl: string,
-  image?: RemoteImage
+  image?: RemoteImage,
+  fileForm?: unknown
 ) {
   const module = getModule(ctx, AvatarPedestalModule);
   const physics = getModule(ctx, PhysicsModule);
@@ -181,35 +194,46 @@ export function addAvatarPedestal(
     name,
     gltfUrl,
     previewHeight,
-    showModel: (extension.preview ?? "model") === "model",
+    preview: {
+      node,
+      name,
+      height: previewHeight,
+      ownForm: extension.preview,
+      fileForm,
+      picture: () => {
+        if (image) return embeddedPicture(image);
+        const path = info.uri ? getBuiltinAvatarByUri(info.uri)?.preview : DEFAULT_AVATAR_PREVIEW;
+        return path ? bundledPicture(ctx, path) : undefined;
+      },
+      loadModel: () => loadPedestalPreview(ctx, pedestal),
+    },
   };
   module.pedestals.push(pedestal);
 
-  addInfoPanel(ctx, node, panelY, name, info, image, extension.preview === "image");
+  addInfoPanel(ctx, node, panelY, name, info, "Click the avatar to wear it", image);
 
-  if (info.uri && !url) {
-    // mxc:// before the homeserver is known: resolved when it arrives (see the module's init).
-    if (!info.uri.startsWith("mxc://")) console.warn(`Avatar pedestal "${name}": unsupported avatar URI ${info.uri}`);
-    return;
+  if (info.uri && !url && !info.uri.startsWith("mxc://")) {
+    console.warn(`Avatar pedestal "${name}": unsupported avatar URI ${info.uri}`);
   }
-
-  loadPedestalPreview(ctx, pedestal);
 }
 
-function loadPedestalPreview(ctx: GameContext, pedestal: PedestalState) {
-  if (!pedestal.showModel) return;
+/** False until the avatar's URL is known (mxc:// before the homeserver is: see the module's init). */
+function loadPedestalPreview(ctx: GameContext, pedestal: PedestalState): boolean {
+  if (pedestal.uri && !pedestal.url) return false;
   const { stand, name, previewHeight } = pedestal;
   loadAvatarRig(ctx, pedestal.url)
     .then(({ rig, eyeHeight }) => {
       if (getRemoteResource(ctx, stand.eid) !== stand) return; // world unloaded meanwhile
       const scale = previewHeight / ((eyeHeight ?? 1.64) + 0.12);
       vec3.scale(rig.scale, rig.scale, scale);
-      addChild(stand, rig);
+      setPreviewModel(pedestal.preview, stand, rig);
     })
     .catch((error) => {
+      pedestal.preview.loading = false;
       const reason = error instanceof AvatarRejectedError ? error.message : String(error);
       console.warn(`Avatar pedestal "${name}": preview unavailable (${reason})`);
     });
+  return true;
 }
 
 function text(
@@ -226,14 +250,15 @@ function text(
   });
 }
 
-function addInfoPanel(
+/** The panel above a pedestal or podium. `prompt` says what clicking does. */
+export function addInfoPanel(
   ctx: GameContext,
   node: RemoteNode,
   panelY: number,
   name: string,
-  info: NonNullable<GLTFAvatarPedestalExtension["avatar"]>,
-  image: RemoteImage | undefined,
-  largeImage: boolean
+  info: { author?: string; license?: string; description?: string },
+  prompt: string,
+  image: RemoteImage | undefined
 ) {
   const [width, height] = PANEL_PIXELS;
   const root = new RemoteUIElement(ctx.resourceManager, {
@@ -246,7 +271,7 @@ function addInfoPanel(
   });
 
   if (image) {
-    const size = largeImage ? 264 : 160;
+    const size = 160;
     addUIElementChild(
       root,
       new RemoteUIElement(ctx.resourceManager, {
@@ -265,7 +290,7 @@ function addInfoPanel(
   if (info.author) addUIElementChild(column, text(ctx, `by ${info.author}`, 24, [0.8, 0.8, 0.85, 1]));
   if (info.license) addUIElementChild(column, text(ctx, `License: ${info.license}`, 20, [0.7, 0.7, 0.75, 1]));
   if (info.description) addUIElementChild(column, text(ctx, info.description, 20, [0.85, 0.85, 0.9, 1]));
-  addUIElementChild(column, text(ctx, "Click the avatar to wear it", 20, [0.55, 0.8, 1, 1], "bold"));
+  addUIElementChild(column, text(ctx, prompt, 20, [0.55, 0.8, 1, 1], "bold"));
 
   const panel = new RemoteNode(ctx.resourceManager, {
     name: `${name} info`,
@@ -284,6 +309,7 @@ export function AvatarPedestalSystem(ctx: GameContext) {
       module.pedestals.splice(i, 1);
       continue;
     }
+    updatePodiumPreview(ctx, pedestal.preview);
     if (!pedestal.stand.interactable?.pressed) continue;
 
     // Immediate feedback on ourselves while the choice is saved to Matrix and read back (≈1 s); the real

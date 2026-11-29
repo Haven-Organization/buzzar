@@ -13,6 +13,7 @@ import {
   EnterWorldMessage,
 } from "../../../plugins/thirdroom/thirdroom.common";
 import { useKeyDown } from "../../hooks/useKeyDown";
+import { useImagePodiums } from "../../hooks/useImagePodiums";
 import { MainThreadContextProvider, useInitMainThreadContext, useMainThreadContext } from "../../hooks/useMainThread";
 import { EditorView } from "../session/editor/EditorView";
 import { Stats } from "../session/stats/Stats";
@@ -38,6 +39,7 @@ import {
 export default function GLTFViewer() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mainThread = useInitMainThreadContext(canvasRef);
+  useImagePodiums(mainThread);
   const [{ loading, loaded, error }, setLoadState] = useState<{ loading: boolean; loaded: boolean; error?: string }>({
     loading: false,
     loaded: false,

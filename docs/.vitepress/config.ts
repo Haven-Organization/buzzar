@@ -102,6 +102,7 @@ export default defineConfig({
           text: "Buzzar extensions",
           items: [
             { text: "HAVEN_avatar_pedestal", link: "/gltf/HAVEN_avatar_pedestal/README" },
+            { text: "HAVEN_item_podium", link: "/gltf/HAVEN_item_podium/README" },
             { text: "HAVEN_grabbable", link: "/gltf/HAVEN_grabbable/README" },
             { text: "HAVEN_mirror", link: "/gltf/HAVEN_mirror/README" },
             { text: "HAVEN_seat", link: "/gltf/HAVEN_seat/README" },

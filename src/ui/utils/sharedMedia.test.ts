@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import sharedMedia from "../../../res/sharedMedia.json";
 import defaultWorlds from "../../../res/defaultWorlds.json";
 import { BUILTIN_AVATARS } from "../../engine/avatar/avatar.common";
+import { BUILTIN_ITEMS } from "../../plugins/spawnables/builtinItems";
 import { SPACE_ICON_PATH } from "./buzzarSpace";
 
 const SHARED: Record<string, { mxc: string; sha256: string; size: number }> = sharedMedia;
@@ -39,5 +40,9 @@ describe("shared media (res/sharedMedia.json)", () => {
       expect(avatar.mxc, avatar.id).toBe(SHARED[avatar.path]?.mxc);
       expect(avatar.previewMxc, avatar.id).toBe(SHARED[avatar.preview]?.mxc);
     }
+  });
+
+  it("built-in Items point at their files' shared copies", () => {
+    for (const item of BUILTIN_ITEMS) expect(item.mxc, item.id).toBe(SHARED[item.path]?.mxc);
   });
 });

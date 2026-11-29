@@ -66,6 +66,9 @@ import { LadderSystem } from "../plugins/ladders/ladders.game";
 import { TrampolineObjectSystem } from "./player/trampolineObjects";
 import { InteractableHighlightSystem } from "../plugins/interaction/highlight.game";
 import { AvatarPedestalModule, AvatarPedestalSystem } from "../plugins/avatar-pedestals/pedestals.game";
+import { PodiumPreviewModule } from "../plugins/podiums/podiumPreview.game";
+import { ItemPodiumModule } from "../plugins/item-podiums/itemPodiums.game";
+import { ItemPodiumSystem } from "../plugins/item-podiums/itemPodiumSystem.game";
 import { AvatarModule, AvatarSystem } from "./avatar/avatar.game";
 import { AvatarCullingModule, AvatarCullingSystem } from "./avatar/avatarCulling.game";
 import { TestCrowdModule } from "./avatar/testCrowd.game";
@@ -106,7 +109,9 @@ export default defineConfig<GameContext>({
     AvatarModule,
     AvatarCullingModule,
     TestCrowdModule,
+    PodiumPreviewModule,
     AvatarPedestalModule,
+    ItemPodiumModule,
     SeatModule,
     PostureModule,
     SceneGrabbableModule,
@@ -141,6 +146,7 @@ export default defineConfig<GameContext>({
     MirrorSystem,
     LadderSystem,
     AvatarPedestalSystem,
+    ItemPodiumSystem,
     SeatSystem,
     PostureSystem,
     SceneGrabbableSystem,

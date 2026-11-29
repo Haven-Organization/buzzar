@@ -64,6 +64,7 @@ const WORLD_EXTENSIONS = [
   "MX_scene_ar",
   "HAVEN_mirror",
   "HAVEN_avatar_pedestal",
+  "HAVEN_item_podium",
   "HAVEN_climbable",
   "HAVEN_grabbable",
   "OMI_spawn_point",

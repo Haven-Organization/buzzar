@@ -13,6 +13,7 @@ import {
   mirrorStateFromName,
 } from "../../plugins/mirrors/mirrors.game";
 import { addAvatarPedestal } from "../../plugins/avatar-pedestals/pedestals.game";
+import { addItemPodium } from "../../plugins/item-podiums/itemPodiums.game";
 import { addSeat } from "../../plugins/seats/seats.game";
 import { addSceneGrabbable } from "../../plugins/scene-grabbables/grabbables.game";
 import { SpawnPoint } from "../component/SpawnPoint";
@@ -509,6 +510,8 @@ export interface GLTFLoaderOptions {
   audioOutput?: AudioEmitterOutput;
   createDefaultMeshColliders?: boolean;
   rootIsStatic?: boolean;
+  /** Buzzar: load only what the file looks like: no physics, sounds, lights or behaviours (Item podium previews). */
+  modelOnly?: boolean;
   /**
    * Buzzar: called once the three.js object graph used for animation has been built (rest pose, before any
    * animation runs). Returns extra clips to add to the mixer (e.g. retargeted avatar locomotion). Clips whose
@@ -1298,6 +1301,19 @@ function loadGLTFMirror(loaderCtx: GLTFLoaderContext, node: RemoteNode, extensio
   }
 }
 
+/** Buzzar: the node extensions that only affect how it looks (`modelOnly`). */
+function modelExtensions(
+  extensions: NonNullable<GLTFRoot["nodes"]>[number]["extensions"]
+): NonNullable<GLTFRoot["nodes"]>[number]["extensions"] {
+  return (
+    extensions && {
+      EXT_mesh_gpu_instancing: extensions.EXT_mesh_gpu_instancing,
+      MX_lightmap: extensions.MX_lightmap,
+      MX_lights_shadows: extensions.MX_lights_shadows,
+    }
+  );
+}
+
 const loadGLTFNode = createInstancedSubresourceLoader(
   "node",
   (root) => root.nodes,
@@ -1313,8 +1329,8 @@ const loadGLTFNode = createInstancedSubresourceLoader(
       mesh: meshIndex,
       skin: skinIndex,
       weights: nodeWeights,
-      extensions,
     } = nodeDef;
+    const extensions = loaderCtx.modelOnly ? modelExtensions(nodeDef.extensions) : nodeDef.extensions;
 
     const resource = loaderCtx.resource;
 
@@ -1434,10 +1450,21 @@ const loadGLTFNode = createInstancedSubresourceLoader(
         loadGLTFPortal(loaderCtx, node, extensions.MX_portal);
       }
 
+      // The file's own default form for its podiums (the same extension in the root).
+      const podiumDefault = (extension: string) =>
+        (resource.root.extensions as Record<string, { preview?: unknown } | undefined> | undefined)?.[extension]
+          ?.preview;
+
       if (extensions?.HAVEN_avatar_pedestal) {
         const pedestal = extensions.HAVEN_avatar_pedestal;
         const image = pedestal.image !== undefined ? loadGLTFImage(resource, pedestal.image) : undefined;
-        addAvatarPedestal(loaderCtx.ctx, node, pedestal, resource.url, image);
+        addAvatarPedestal(loaderCtx.ctx, node, pedestal, resource.url, image, podiumDefault("HAVEN_avatar_pedestal"));
+      }
+
+      if (extensions?.HAVEN_item_podium) {
+        const podium = extensions.HAVEN_item_podium;
+        const image = podium.image !== undefined ? loadGLTFImage(resource, podium.image) : undefined;
+        addItemPodium(loaderCtx.ctx, node, podium, image, podiumDefault("HAVEN_item_podium"));
       }
 
       if (extensions?.HAVEN_seat) {

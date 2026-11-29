@@ -20,11 +20,31 @@ The node marks the spot the avatar stands on (typically the top of a modeled pod
 
 Buzzar adds, as children of the node:
 
-- A live, idle-animated 3D preview of the avatar, scaled so it is `previewHeight` tall (unless `preview` says otherwise).
+- A live, idle-animated 3D preview of the avatar, scaled so it is `previewHeight` tall, or a flatscreen with its picture. See [Preview forms](#preview-forms).
 - An info panel 0.9 by 0.5 meters, 0.2 meters above the top of the preview, showing the picture (if `image` is set), the avatar's name, author, license and description, and the line "Click the avatar to wear it".
 - A clickable box 0.9 meters wide and 0.7 meters deep that covers both the preview and the panel.
 
 Clicking the pedestal switches the clicking user's avatar. Like VRChat, the choice is saved as the user's Matrix profile avatar, so it applies in every world, and any world-specific avatar the user set for the current world is cleared. Other users see the change when their cached copy of the profile expires.
+
+## Preview forms
+
+A podium shows what it offers in one of three forms:
+
+| `preview` | Shows                                                                                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `"model"` | A 3D preview.                                                                                                                                                      |
+| `"image"` | A flatscreen on a stand showing the picture: `image`, else the picture bundled with a built-in avatar, else its name on a blank screen. The 3D model isn't loaded. |
+| `"none"`  | Only the info panel and clickable box.                                                                                                                             |
+
+A node's own `preview` decides. Without one, the file's default does: the same extension in the glTF root's `extensions`, for every podium of this kind in the file. Without either, it's `"model"`.
+
+```json
+"extensions": {
+  "HAVEN_avatar_pedestal": { "preview": "image" }
+}
+```
+
+Users can turn on **Settings → Graphics → Image Podium Previews** to see every `"model"` podium as `"image"`, in any world. The change applies straight away.
 
 ## Avatar URIs
 
@@ -74,12 +94,12 @@ The `HAVEN_avatar_pedestal` extension can be added to any `node`.
 ]
 ```
 
-| Property        | Type      | Description                                                                                                                                                      | Required                                        |
-| --------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `avatar`        | `object`  | The avatar this pedestal offers. See below.                                                                                                                      | No, default: `{}` (the built-in default avatar) |
-| `preview`       | `string`  | `"model"` shows the live 3D preview. `"image"` hides it and shows the picture at a larger size (264 instead of 160 panel pixels). `"none"` hides the 3D preview. | No, default: `"model"`                          |
-| `image`         | `integer` | Index into the glTF `images` array of a picture shown on the info panel.                                                                                         | No                                              |
-| `previewHeight` | `number`  | Height in meters of the 3D preview. It also sets how high the info panel sits.                                                                                   | No, default: `1.2`                              |
+| Property        | Type      | Description                                                                                                                                                        | Required                                        |
+| --------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `avatar`        | `object`  | The avatar this pedestal offers. See below.                                                                                                                        | No, default: `{}` (the built-in default avatar) |
+| `preview`       | `string`  | `"model"`, `"image"` or `"none"`. See [Preview forms](#preview-forms).                                                                                             | No, default: the file's default, else `"model"` |
+| `image`         | `integer` | Index into the glTF `images` array of the avatar's picture, shown on the flatscreen and on the info panel. PNG and JPEG keep their shape; others are shown at 3:4. | No                                              |
+| `previewHeight` | `number`  | Height in meters of the 3D preview. It also sets how high the info panel sits.                                                                                     | No, default: `1.2`                              |
 
 `avatar` properties:
 
@@ -116,7 +136,7 @@ The `HAVEN_avatar_pedestal` extension can be added to any `node`.
     "preview": {
       "type": "string",
       "enum": ["model", "image", "none"],
-      "default": "model"
+      "description": "Default: the same extension's preview in the glTF root, else model."
     },
     "image": {
       "type": "integer",
@@ -141,7 +161,7 @@ Some tools drop extensions they do not know (gltf-transform, for one), and autho
 
 ## Compatibility
 
-Third Room and other clients that do not know this extension ignore it. The node loads as a plain node: no preview, panel or clickable box appears, and only the separately modeled podium (if any) is visible. An image referenced only by `image` is not displayed. Do not list `HAVEN_avatar_pedestal` in `extensionsRequired`.
+Third Room and other clients that do not know this extension ignore it. The node loads as a plain node: no preview, panel or clickable box appears, and only the separately modeled podium (if any) is visible. A picture referenced only by `image` is not displayed. Do not list `HAVEN_avatar_pedestal` in `extensionsRequired`.
 
 ## Known Implementations
 
