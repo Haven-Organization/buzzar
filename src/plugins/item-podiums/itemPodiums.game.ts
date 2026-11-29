@@ -211,7 +211,7 @@ export function updateItemPodiums(ctx: GameContext, pressed: ReadonlySet<RemoteN
       continue;
     }
     updatePodiumPreview(ctx, podium.preview);
-    quat.setAxisAngle(podium.turntable.quaternion, UP, (ctx.elapsed * TURN_SPEED) % (Math.PI * 2));
+    quat.setAxisAngle(podium.turntable.quaternion, UP, ((ctx.elapsed / 1000) * TURN_SPEED) % (Math.PI * 2));
     if (podium.mxc && pressed.has(podium.stand)) onTaken(podium.mxc);
   }
 }
