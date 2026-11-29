@@ -653,9 +653,14 @@ function createAvatarAnimationExtras(
 
   if (!springRig && !faceRig && !holdRig) return undefined;
   return (dt, rootWorldMatrix, node) => {
+    // The hands go on the held Item first, so springs hanging off the arms (sleeves) swing from where the arms
+    // are, not from the animation's arms underneath (whose idle loop jumping back to its start flicked them).
+    if (holdRig) {
+      syncRootMatrix(rootObj, rootWorldMatrix);
+      updateHoldPose(ctx, holdRig, node);
+    }
     if (springRig) updateSpringRig(springRig, rootObj, rootWorldMatrix, dt);
-    else syncRootMatrix(rootObj, rootWorldMatrix);
-    if (holdRig) updateHoldPose(ctx, holdRig, node);
+    else if (!holdRig) syncRootMatrix(rootObj, rootWorldMatrix);
     if (faceRig) {
       faceRig.forceBlink = forcedBlink;
       const visemes = faceRig.hasMouth ? forcedVisemes ?? voiceFor(ctx, node) : undefined;
