@@ -18,7 +18,7 @@ export const BUILTIN_ITEMS: readonly BuiltinItem[] = [
     id: "water-gun",
     path: "/gltf/items/water-gun.glb",
     preview: "/image/items/water-gun.png",
-    mxc: "mxc://matrix.org/cGbstIbiApAHXjLSHChaqRHr",
+    mxc: "mxc://matrix.org/EFFhgMAaQTKCIjoSXAcRwgSI",
   },
 ];
 

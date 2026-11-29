@@ -5,5 +5,6 @@ licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
 Changes for Buzzar: rescaled to 0.55 m with its origin at the grip, the pump handle split into its own node, sounds
 embedded, and how it sprays and is held added (scripts/buzzar/make-water-gun-item.py).
 
-Sounds: "water gun sucking air" by ccovi (Freesound 720433) and "Water Gun Shot" by belanhud (Freesound 537941),
-both CC0 1.0.
+Sounds (not covered by the licence above):
+- Spray: "water gun sound effect" by DavidGreck (royalty free sound effects, YouTube).
+- Pump: "Toys, Misc, Water Pistol, Pump Action, Dry Fire" (Epidemic Sound).
