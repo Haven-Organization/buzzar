@@ -23,6 +23,7 @@ import { registerThirdroomGlobalVar } from "../../engine/utils/registerThirdroom
 import { CoverScreen } from "./components/cover-screen/CoverScreen";
 import configData from "../../../config.json";
 import { installMediaAuthResponder } from "../utils/mediaAuth";
+import { widgetParams } from "../utils/widget";
 
 interface MatrixInstance {
   client: Client;
@@ -78,6 +79,9 @@ function getSessionInfo(): ISessionInfo | undefined {
   if (sessionsJson) {
     const sessions = JSON.parse(sessionsJson);
     if (Array.isArray(sessions)) {
+      // Buzzar: as a widget, only ever the host's own user (the host may have switched accounts).
+      const userId = widgetParams()?.userId;
+      if (userId) return sessions.find((session) => session.userId === userId);
       return sessions[0];
     }
   }
@@ -168,14 +172,17 @@ function useSession(client: Client, platform: Platform) {
     callback: logout,
   } = useAsyncCallback<() => Promise<void>, void>(async () => {
     if (client && client.session) {
-      const availSessions = await platform.sessionInfoStorage.getAll();
+      const allSessions = await platform.sessionInfoStorage.getAll();
+      // Buzzar: a widget's sign-out leaves the other accounts' sessions (and settings) alone.
+      const widget = !!widgetParams();
+      const availSessions = widget ? allSessions.filter((info) => info.id === client.sessionId) : allSessions;
       const logoutChain = availSessions.map((session) => client.startLogout(session.id));
       try {
         await Promise.allSettled(logoutChain);
       } catch (err) {
         console.error(err);
       }
-      localStorage.clear();
+      if (!widget) localStorage.clear();
 
       client.loadStatus.set(LoadStatus.NotLoading);
       sessionRef.current = undefined;

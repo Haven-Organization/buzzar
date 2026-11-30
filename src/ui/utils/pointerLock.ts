@@ -3,6 +3,7 @@
  * and never delivers to the page) from Buzzar's own code calling document.exitPointerLock() (opening chat, menus…).
  * One Escape then both frees the mouse and opens the overlay.
  */
+import { isSandboxRefusal, pointerLockBlocked, setPointerLockBlocked } from "../../engine/input/dragLook";
 import { touchControlsEnabled } from "../../engine/input/touchControls";
 
 let lastCodeExit = -Infinity;
@@ -51,6 +52,7 @@ export function requestGamePointerLock(canvas: HTMLCanvasElement | null | undefi
   if (!canvas || document.pointerLockElement === canvas) return;
   // Buzzar (Third Room #156): with touch controls you look by dragging; there's no pointer to lock.
   if (touchControlsEnabled()) return;
+  if (pointerLockBlocked()) return;
   // Buzzar: browsers refuse the lock without a user gesture (Escape, which closes the overlay, doesn't count as one)
   // and for a moment after the user released it with Escape. Remember the request until it succeeds, so the desktop
   // app can retry it as a gesture (see buzzarResumePointerLock below).
@@ -64,6 +66,12 @@ function attemptLock(canvas: HTMLCanvasElement, attempt: number) {
   // Refused because the previous lock was released with Escape a moment ago: a click's gesture stays valid for a few
   // seconds, so try again shortly (clicking "Close Overlay" right after opening it with Escape).
   const retryIfTooSoon = (error: unknown) => {
+    // A frame that may never capture the mouse: look by dragging instead (dragLook.ts).
+    if (isSandboxRefusal(error)) {
+      pendingLock = undefined;
+      setPointerLockBlocked();
+      return;
+    }
     if (!(error instanceof DOMException) || error.name !== "SecurityError" || attempt >= 6) return;
     setTimeout(() => {
       const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;

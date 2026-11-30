@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 
 import { MissingFeature, SUPPORTED_FIREFOX_VERSION } from "../../utils/featureCheck";
+import { widgetParams } from "../../utils/widget";
 import { Modal } from "../../atoms/modal/Modal";
 import { Content } from "../../atoms/content/Content";
 import { Scroll } from "../../atoms/scroll/Scroll";
@@ -58,9 +59,15 @@ export function MissingFeatureModal({ missingFeatures }: { missingFeatures: Miss
                 ))}
               </ul>
 
-              <Button size="sm" fill="outline" onClick={() => navigate("/")}>
-                Go Back
-              </Button>
+              {widgetParams() ? (
+                <Button size="sm" onClick={() => window.open(window.location.origin, "_blank", "noopener")}>
+                  Open Buzzar in a Tab
+                </Button>
+              ) : (
+                <Button size="sm" fill="outline" onClick={() => navigate("/")}>
+                  Go Back
+                </Button>
+              )}
             </div>
           </Scroll>
         }

@@ -1,6 +1,7 @@
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useRef } from "react";
 
+import { pointerLockBlocked } from "../../engine/input/dragLook";
 import { awaitingLockAtom, mouseFreedAtom } from "../state/mouseMode";
 import { worldAtom } from "../state/world";
 import { markGameResumed, requestGamePointerLock } from "../utils/pointerLock";
@@ -21,7 +22,7 @@ export function useResumePlay() {
   return useCallback(() => {
     if (!state.current.entered || state.current.mouseFreed) return;
     markGameResumed();
-    if (document.pointerLockElement === mainThread.canvas) return;
+    if (document.pointerLockElement === mainThread.canvas || pointerLockBlocked()) return;
     requestGamePointerLock(mainThread.canvas);
     setAwaitingLock(true);
   }, [mainThread, setAwaitingLock]);

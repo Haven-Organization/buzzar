@@ -18,7 +18,9 @@ import { getMissingFeature, MissingFeature } from "../../utils/featureCheck";
 import { MissingFeatureModal } from "./MissingFeatureModal";
 import "./LoginView.css";
 import { useIsMounted } from "../../hooks/useIsMounted";
-import { discoverOidcIssuer, startOidcLogin } from "../../utils/oidc";
+import { discoverOidcIssuer, startOidcLogin, supportsDeviceLogin } from "../../utils/oidc";
+import { widgetParams } from "../../utils/widget";
+import { DeviceSignIn } from "./DeviceSignIn";
 import { Switch } from "../../atoms/button/Switch";
 import { isSlidingSyncEnabled, setSlidingSyncEnabled } from "../../../matrix";
 
@@ -131,17 +133,27 @@ export default function LoginView() {
     run();
   }, [isMounted]);
 
-  const { homeserver, loading, error, result, queryHomeserver } = useQueryHomeserver(
-    client,
-    platform.config.defaultHomeServer
-  );
+  const widget = widgetParams();
+  const startHomeserver = widget?.homeserver ?? platform.config.defaultHomeServer;
+  const { homeserver, loading, error, result, queryHomeserver } = useQueryHomeserver(client, startHomeserver);
+  // Buzzar: the sign-in page can't load in a frame, so a widget has the user approve in a tab of its own instead.
+  const [deviceLogin, setDeviceLogin] = useState<boolean>();
+  useEffect(() => {
+    setDeviceLogin(undefined);
+    if (!widget || !result?.oidc) return;
+    let current = true;
+    supportsDeviceLogin(result.oidc.issuer).then((supported) => current && setDeviceLogin(supported));
+    return () => {
+      current = false;
+    };
+  }, [widget, result]);
   useEffect(() => {
     if (!formRef.current) return;
     const form = formRef.current.elements as typeof formRef.current.elements & {
       homeserver: HTMLInputElement;
     };
-    form.homeserver.value = platform.config.defaultHomeServer;
-  }, [platform]);
+    form.homeserver.value = startHomeserver;
+  }, [startHomeserver]);
 
   const handleHomeserverSelect = (hs: string) => {
     if (!formRef.current) return;
@@ -226,7 +238,7 @@ export default function LoginView() {
           </Label>
         }
       >
-        <Input name="username" disabled={authenticating} required />
+        <Input name="username" defaultValue={widget?.userId} disabled={authenticating} required />
       </SettingTile>
       <SettingTile
         label={
@@ -262,7 +274,7 @@ export default function LoginView() {
             }
           >
             <Input
-              defaultValue={platform.config.defaultHomeServer}
+              defaultValue={startHomeserver}
               name="homeserver"
               disabled={authenticating}
               onChange={handleHomeserverChange}
@@ -300,7 +312,25 @@ export default function LoginView() {
           {result &&
             (result.oidc || result.password ? (
               <>
-                {result.oidc && !oidcError ? (
+                {result.oidc && widget && deviceLogin ? (
+                  <DeviceSignIn
+                    key={result.homeserver}
+                    homeserver={result.homeserver}
+                    oidc={result.oidc}
+                    userId={widget.homeserver === result.homeserver ? widget.userId : undefined}
+                  />
+                ) : result.oidc && widget && deviceLogin === undefined ? (
+                  <Dots />
+                ) : result.oidc && widget && !result.password ? (
+                  <>
+                    <Text variant="b2">Your homeserver can't sign you in here. Open Buzzar in a tab of its own.</Text>
+                    <a href={window.location.origin} target="_blank" rel="noopener noreferrer">
+                      <Text variant="b2" type="span">
+                        Open Buzzar
+                      </Text>
+                    </a>
+                  </>
+                ) : result.oidc && !oidcError && !widget ? (
                   <>
                     <Text variant="b2" color="surface-low">
                       {`You'll sign in on ${hostOf(result.oidc.issuer)}, your homeserver's account page.`}

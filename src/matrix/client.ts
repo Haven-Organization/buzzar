@@ -9,7 +9,14 @@ import { encryptCallSignalling } from "./callSignalling";
 import { secretStorageCallbacks, waitForKeyBackup } from "./crypto";
 import { quietCryptoLogs, quietMatrixLogs } from "./logging";
 import { ObservableValue } from "./observable";
-import { discoverOidcIssuer, exchangeOidcCode, QueryOIDCResult, takeOidcLoginState } from "./oidc";
+import {
+  discoverOidcIssuer,
+  exchangeOidcCode,
+  OidcTokens,
+  QueryOIDCResult,
+  revokeOidcToken,
+  takeOidcLoginState,
+} from "./oidc";
 import { ISessionInfo, Platform } from "./platform";
 import { TimelineEntry } from "./room";
 import { Session } from "./session";
@@ -146,23 +153,55 @@ export class OIDCLoginMethod implements ILoginMethod {
   async login(): Promise<LoginResult> {
     const { homeserver, issuer, clientId, accountManagementUrl } = this.options;
     const tokens = await exchangeOidcCode(this.options, this.options.code);
-    const res = await fetch(`${homeserver}/_matrix/client/v3/account/whoami`, {
-      headers: { Authorization: `Bearer ${tokens.accessToken}` },
-    });
-    const whoami = await res.json().catch(() => ({}));
-    if (!res.ok || !whoami.user_id || !whoami.device_id) {
-      throw new RequestError(whoami.error ?? "The homeserver didn't accept the sign-in.", res.status, whoami.errcode);
+    return oidcLoginResult(homeserver, tokens, { issuer, clientId, accountManagementUrl });
+  }
+}
+
+async function oidcLoginResult(
+  homeserver: string,
+  tokens: OidcTokens,
+  oidc: { issuer: string; clientId: string; accountManagementUrl?: string }
+): Promise<LoginResult> {
+  const res = await fetch(`${homeserver}/_matrix/client/v3/account/whoami`, {
+    headers: { Authorization: `Bearer ${tokens.accessToken}` },
+  });
+  const whoami = await res.json().catch(() => ({}));
+  if (!res.ok || !whoami.user_id || !whoami.device_id) {
+    throw new RequestError(whoami.error ?? "The homeserver didn't accept the sign-in.", res.status, whoami.errcode);
+  }
+  return {
+    homeserver,
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+    userId: whoami.user_id,
+    deviceId: whoami.device_id,
+    oidcIssuer: oidc.issuer,
+    oidcClientId: oidc.clientId,
+    accountManagementUrl: oidc.accountManagementUrl,
+  };
+}
+
+/** A sign-in the user approved on another page (device authorization grant; see oidc.ts). */
+export class DeviceLoginMethod implements ILoginMethod {
+  private constructor(readonly homeserver: string, private result: LoginResult) {}
+
+  /** `expectedUserId`: whose account it should be. The approving page may be signed in as someone else. */
+  static async fromTokens(
+    homeserver: string,
+    tokens: OidcTokens,
+    oidc: { issuer: string; clientId: string; accountManagementUrl?: string },
+    expectedUserId?: string
+  ): Promise<DeviceLoginMethod> {
+    const result = await oidcLoginResult(homeserver, tokens, oidc);
+    if (expectedUserId && result.userId !== expectedUserId) {
+      await revokeOidcToken(oidc.issuer, oidc.clientId, tokens.refreshToken ?? tokens.accessToken);
+      throw new Error(`That was approved as ${result.userId}, but this is ${expectedUserId}'s Buzzar. Try again.`);
     }
-    return {
-      homeserver,
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      userId: whoami.user_id,
-      deviceId: whoami.device_id,
-      oidcIssuer: issuer,
-      oidcClientId: clientId,
-      accountManagementUrl,
-    };
+    return new DeviceLoginMethod(homeserver, result);
+  }
+
+  async login() {
+    return this.result;
   }
 }
 

@@ -85,6 +85,15 @@
   z-index: 1;
 }
 
+.WorldView__drag-look {
+  text-align: center;
+
+  & a {
+    pointer-events: auto;
+    text-decoration: underline;
+  }
+}
+
 /* Buzzar: after Escape closes the overlay, wait a moment before asking for a click: the desktop app usually gets
    the mouse back on its own first. */
 .WorldView__click-to-play--delayed {

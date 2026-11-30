@@ -7,6 +7,8 @@
  * - A "native" registration with a loopback redirect when Buzzar runs on localhost (dev server, desktop app),
  *   because MAS only allows https for web clients.
  * - Authorization code flow with PKCE, and refreshing access tokens.
+ * - Device authorization grant (RFC 8628, MSC4341), for when Buzzar is a widget in another Matrix client: sign-in pages
+ *   refuse to load in a frame, so the user approves in a tab of its own while Buzzar waits for the answer.
  */
 import type { Platform } from "./platform";
 
@@ -73,6 +75,7 @@ interface IssuerMetadata {
   token_endpoint: string;
   registration_endpoint?: string;
   revocation_endpoint?: string;
+  device_authorization_endpoint?: string;
 }
 
 const metadataCache = new Map<string, IssuerMetadata>();
@@ -89,6 +92,8 @@ function rememberMetadata(issuer: string, metadata: Record<string, unknown>) {
     registration_endpoint:
       typeof metadata.registration_endpoint === "string" ? metadata.registration_endpoint : undefined,
     revocation_endpoint: typeof metadata.revocation_endpoint === "string" ? metadata.revocation_endpoint : undefined,
+    device_authorization_endpoint:
+      typeof metadata.device_authorization_endpoint === "string" ? metadata.device_authorization_endpoint : undefined,
   };
   metadataCache.set(issuer, kept);
   try {
@@ -153,13 +158,19 @@ export function oidcClientMetadata(publicClientUri = DEFAULT_PUBLIC_CLIENT_URI) 
   };
 }
 
-/** Buzzar's client ID at an issuer: a configured static one, the cached registration, or a new registration. */
-export async function oidcClientId(platform: Platform, issuer: string): Promise<string> {
+export const DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+
+/**
+ * Buzzar's client ID at an issuer: a configured static one, the cached registration, or a new registration.
+ * `device` asks for one that may also use the device authorization grant (registered and cached on its own, so servers
+ * without that grant never see it).
+ */
+export async function oidcClientId(platform: Platform, issuer: string, device = false): Promise<string> {
   const authority = issuer.endsWith("/") ? issuer : `${issuer}/`;
   const staticClient = platform.config.staticOidcClients?.[authority];
   if (staticClient) return staticClient.client_id;
 
-  const cacheKey = registrationCacheKey(issuer, oidcRedirectUri());
+  const cacheKey = registrationCacheKey(issuer, oidcRedirectUri()) + (device ? ":device" : "");
   try {
     const cached = localStorage.getItem(cacheKey);
     if (cached) return cached;
@@ -168,10 +179,11 @@ export async function oidcClientId(platform: Platform, issuer: string): Promise<
   }
   const { registration_endpoint: endpoint } = await issuerMetadata(issuer);
   if (!endpoint) throw new OidcRegistrationError("This homeserver's sign-in service doesn't accept new apps.");
+  const metadata = oidcClientMetadata(platform.config.oidcClientUri);
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(oidcClientMetadata(platform.config.oidcClientUri)),
+    body: JSON.stringify(device ? withDeviceGrant(metadata) : metadata),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || typeof body.client_id !== "string") {
@@ -187,10 +199,15 @@ export async function oidcClientId(platform: Platform, issuer: string): Promise<
   return body.client_id;
 }
 
+function withDeviceGrant(metadata: ReturnType<typeof oidcClientMetadata>) {
+  return { ...metadata, grant_types: [...metadata.grant_types, DEVICE_CODE_GRANT] };
+}
+
 /** Forgets a cached registration, e.g. after the server says the client is unknown. */
 export function forgetOidcRegistration(issuer: string) {
   try {
     localStorage.removeItem(registrationCacheKey(issuer, oidcRedirectUri()));
+    localStorage.removeItem(registrationCacheKey(issuer, oidcRedirectUri()) + ":device");
   } catch {
     // ignore
   }
@@ -338,5 +355,102 @@ export async function revokeOidcToken(issuer: string, clientId: string, token: s
     });
   } catch {
     // signing out locally is what matters
+  }
+}
+
+export interface DeviceLogin {
+  issuer: string;
+  clientId: string;
+  deviceCode: string;
+  /** What the sign-in page shows, for the user to compare. */
+  userCode: string;
+  /** Where the user approves (https, with the code filled in when the server does that). */
+  approveUrl: string;
+  /** Milliseconds since the epoch. */
+  expiresAt: number;
+  /** Seconds between polls. */
+  interval: number;
+}
+
+/** Whether the issuer offers the device authorization grant. */
+export async function supportsDeviceLogin(issuer: string): Promise<boolean> {
+  try {
+    return !!(await issuerMetadata(issuer)).device_authorization_endpoint;
+  } catch {
+    return false;
+  }
+}
+
+/** Asks the issuer for a code the user can approve elsewhere. */
+export async function startDeviceLogin(platform: Platform, issuer: string): Promise<DeviceLogin> {
+  const { device_authorization_endpoint: endpoint } = await issuerMetadata(issuer);
+  if (!endpoint) throw new Error("This homeserver's sign-in service can't approve another device.");
+  const clientId = await oidcClientId(platform, issuer, true);
+  const scope = [
+    "openid",
+    "urn:matrix:org.matrix.msc2967.client:api:*",
+    `urn:matrix:org.matrix.msc2967.client:device:${randomString(10)}`,
+  ].join(" ");
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams({ client_id: clientId, scope }).toString(),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || typeof body.device_code !== "string" || typeof body.user_code !== "string") {
+    if (body.error === "invalid_client") forgetOidcRegistration(issuer);
+    throw new Error(`The homeserver's sign-in service refused: ${body.error_description ?? body.error ?? res.status}`);
+  }
+  const approveUrl = [body.verification_uri_complete, body.verification_uri].find(isHttpsUrl);
+  if (!approveUrl) throw new Error("The homeserver's sign-in service didn't say where to approve.");
+  return {
+    issuer,
+    clientId,
+    deviceCode: body.device_code,
+    userCode: body.user_code,
+    approveUrl,
+    expiresAt: Date.now() + (Number(body.expires_in) || 600) * 1000,
+    interval: Math.max(1, Number(body.interval) || 5),
+  };
+}
+
+/** The server chooses this link and the user opens it, so it has to be a web page (not `javascript:` and such). */
+function isHttpsUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** Waits for the user to approve. Rejects when they refuse, the code expires, or `signal` aborts. */
+export async function waitForDeviceLogin(login: DeviceLogin, signal: AbortSignal): Promise<OidcTokens> {
+  let interval = login.interval;
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, interval * 1000));
+    if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
+    if (Date.now() > login.expiresAt) throw new Error("The sign-in wasn't approved in time.");
+    try {
+      const tokens = await tokenRequest(login.issuer, {
+        grant_type: DEVICE_CODE_GRANT,
+        device_code: login.deviceCode,
+        client_id: login.clientId,
+      });
+      if (signal.aborted) {
+        await revokeOidcToken(login.issuer, login.clientId, tokens.refreshToken ?? tokens.accessToken);
+        throw new DOMException("Cancelled", "AbortError");
+      }
+      return tokens;
+    } catch (e) {
+      const error = (e as { oidcError?: string }).oidcError;
+      if (error === "authorization_pending") continue;
+      if (error === "slow_down") interval += 5;
+      else if (error === "access_denied") throw new Error("The sign-in was refused.");
+      else if (error === "expired_token") throw new Error("The sign-in wasn't approved in time.");
+      // A dropped connection: the code is still good, so keep asking.
+      else if (e instanceof TypeError) continue;
+      else throw e;
+    }
   }
 }

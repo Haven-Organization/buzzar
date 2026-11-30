@@ -32,6 +32,7 @@ for = "/*"
   [headers.values]
     Cross-Origin-Opener-Policy = "same-origin"
     Cross-Origin-Embedder-Policy = "require-corp"
+    Document-Isolation-Policy = "isolate-and-require-corp"
 
 [[headers]]
 for = "/.well-known/*"

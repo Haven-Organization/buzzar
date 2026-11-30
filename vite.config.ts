@@ -16,6 +16,8 @@ export default defineConfig({
   server: {
     port: 3000,
     hmr: false,
+    // Buzzar: shared memory inside another page's frame, as a Matrix widget (see scripts/buzzar/nginx-buzzar.conf).
+    headers: { "Document-Isolation-Policy": "isolate-and-require-corp" },
   },
   plugins: [
     mpaRouter(),

@@ -1,4 +1,5 @@
 import { registerThirdroomGlobalFn } from "../utils/registerThirdroomGlobal";
+import { pointerLockBlocked, RIGHT_BUTTON } from "./dragLook";
 import { setLipSyncDebug } from "../audio/lipsync.main";
 import { MainContext } from "../MainThread";
 import { defineModule, getModule, registerMessageHandler, Thread } from "../module/module.common";
@@ -263,7 +264,12 @@ export const InputModule = defineModule<MainContext, MainInputModule>({
         inputSourceId === InputSourceId.Keyboard &&
         document.hasFocus() &&
         (document.activeElement === document.body || document.activeElement === canvas);
-      if (!pointerLocked && !orbiting && !keyboardWithoutLock) {
+      // Buzzar: where the mouse can't be captured, its buttons work as they are and a right-drag looks (dragLook.ts).
+      const mouseWithoutLock =
+        inputSourceId === InputSourceId.Mouse &&
+        pointerLockBlocked() &&
+        (componentId !== InputComponentId.MouseMovement || dragLooking);
+      if (!pointerLocked && !orbiting && !keyboardWithoutLock && !mouseWithoutLock) {
         if (inputSourceId === InputSourceId.Keyboard) debugCounts.dropped.notLocked++;
         return;
       }
@@ -310,11 +316,23 @@ export const InputModule = defineModule<MainContext, MainInputModule>({
       forceEnqueue(InputSourceId.Mouse, InputComponentId.MouseScroll, 0, 0, 0, 0, 0, 0);
     }
 
-    function onMouseDown({ buttons }: MouseEvent) {
+    let dragLooking = false;
+
+    function onMouseDown({ button, buttons }: MouseEvent) {
+      if (pointerLockBlocked() && !camRigModule.orbiting) {
+        if (button === 2) dragLooking = true;
+        buttons &= ~RIGHT_BUTTON;
+      }
       enqueue(InputSourceId.Mouse, InputComponentId.MouseButtons, 0, 0, 0, 0, 0, buttons);
     }
 
+    /** The right button may be let go anywhere. */
+    function onWindowMouseUp({ button }: MouseEvent) {
+      if (button === 2) dragLooking = false;
+    }
+
     function onMouseUp({ buttons }: MouseEvent) {
+      if (pointerLockBlocked() && !camRigModule.orbiting) buttons &= ~RIGHT_BUTTON;
       enqueue(InputSourceId.Mouse, InputComponentId.MouseButtons, 0, 0, 0, 0, 0, buttons);
     }
 
@@ -369,10 +387,13 @@ export const InputModule = defineModule<MainContext, MainInputModule>({
     }
 
     function onBlur() {
+      dragLooking = false;
       resetAllInputs();
     }
 
     function onMouseLeave() {
+      // Dragging to look carries on past the edge (and over the HUD) with keys held.
+      if (dragLooking) return;
       resetAllInputs();
     }
 
@@ -409,7 +430,7 @@ export const InputModule = defineModule<MainContext, MainInputModule>({
     // Buzzar: no context menu while playing (pointer locked). A right-click is a game input; a menu would steal
     // focus and release held keys (e.g. stop a sprint). The desktop app's own menu is skipped too.
     function onContextMenu(e: MouseEvent) {
-      if (document.pointerLockElement === canvas) e.preventDefault();
+      if (document.pointerLockElement === canvas || pointerLockBlocked()) e.preventDefault();
     }
 
     canvas.addEventListener("contextmenu", onContextMenu);
@@ -421,6 +442,7 @@ export const InputModule = defineModule<MainContext, MainInputModule>({
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onWindowMouseUp);
     window.addEventListener("blur", onBlur);
 
     document.addEventListener("pointerlockchange", onPointerLockChange);
@@ -461,6 +483,7 @@ export const InputModule = defineModule<MainContext, MainInputModule>({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onWindowMouseUp);
       window.removeEventListener("blur", onBlur);
 
       document.removeEventListener("pointerlockchange", onPointerLockChange);
