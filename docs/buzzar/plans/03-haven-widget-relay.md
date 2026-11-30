@@ -1,4 +1,15 @@
-# 03: Buzzar in Haven without a sign-in (for review, nothing built)
+# 03: Buzzar in Haven without a sign-in
+
+Built (2026-11-30): Haven's side is `src/apps/framework/worldRelay/` in haven-desktop, Buzzar's is `src/matrix/relay.ts`. This is the list it was built from. Where it differs, after two security reviews:
+
+- No peer-to-peer calls, TURN or to-device messages. Without a LiveKit call to join, the world is entered alone (`src/matrix/soloCall.ts`).
+- Other servers' LiveKit: only one that somebody in that world's call is on, and never an address on the user's own network; asked about.
+- Leaving a public world asks when the user helps run it or is alone in it; declining an invite asks.
+- Script permissions ask every time they're saved, and a Home World not made here asks when it's set.
+- Explore lists only the user's own server and their saved ones. Profiles only of people in worlds with them.
+- Permissions: every change is listed, at most 12; what everyone starts with can't be changed; not in old rooms with levels written as text.
+- No stickers or reactions. Media redirects are followed (the SDK does). Pop-outs have no relay.
+- Scene and script edits ask once per world per session.
 
 In Haven, Buzzar asks Haven to do a fixed list of things as the user. The access token stays in Haven. Elsewhere (Element, the normal site, or "Sign in fully" in Haven) Buzzar keeps its own full session and none of this applies.
 
@@ -115,8 +126,3 @@ Not `m.direct` (who the user talks to). Avatar culling's "friends" setting falls
 - Not available in relayed mode: DMs and chats, profile edits, Discover administration, room upgrades, shared ban lists, notifications.
 - What someone running code in Buzzar could still do without a Confirm: read the user's worlds and their members, read the world chat, write in the current world's chat, join its call, leave worlds.
 
-## Open questions
-
-1. Scripts and scenes: ask once per world per session (above), or every time?
-2. Other servers' LiveKit: ask (above), or refuse?
-3. Should leaving a world ask?
