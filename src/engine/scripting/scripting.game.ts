@@ -3,10 +3,12 @@ import { addComponent, defineQuery, exitQuery } from "bitecs";
 import scriptingRuntimeWASMUrl from "./emscripten/build/scripting-runtime.wasm?url";
 import { createCursorView } from "../allocator/CursorView";
 import { GameContext, RemoteResourceManager } from "../GameTypes";
-import { Thread } from "../module/module.common";
+import { getModule, Thread } from "../module/module.common";
 import { createMatrixWASMModule } from "../matrix/matrix.game";
 import { createWebSGNetworkModule } from "../network/scripting.game";
+import { NetworkModule } from "../network/network.game";
 import { RemoteScene } from "../resource/RemoteResources";
+import { ScriptPeers } from "./scriptPeers";
 import { createThirdroomModule } from "./thirdroom";
 import { createWASIModule } from "./wasi";
 import { WASMModuleContext } from "./WASMModuleContext";
@@ -172,6 +174,8 @@ export async function loadScript(
       ? exports.websg_peer_exited
       : undefined;
 
+  const peers = new ScriptPeers();
+
   const script: Script = {
     state: ScriptState.Uninitialized,
     wasmCtx,
@@ -243,6 +247,13 @@ export async function loadScript(
       }
 
       this.state = ScriptState.Entered;
+
+      // Buzzar: the players who were here before the script (see scriptPeers.ts).
+      const network = getModule(ctx, NetworkModule);
+      for (const peerId of network.peers) {
+        const peerIndex = network.peerIdToIndex.get(peerId);
+        if (peerIndex !== undefined) this.peerEntered(peerIndex);
+      }
     },
     update(dt: number, time: number) {
       if (this.state === ScriptState.Error) {
@@ -270,7 +281,7 @@ export async function loadScript(
       }
 
       if (this.state === ScriptState.Loaded || this.state === ScriptState.Entered) {
-        if (websgPeerEntered) {
+        if (peers.enter(peerId) && websgPeerEntered) {
           const result = websgPeerEntered(peerId);
 
           if (result < 0) {
@@ -290,7 +301,7 @@ export async function loadScript(
       }
 
       if (this.state === ScriptState.Loaded || this.state === ScriptState.Entered) {
-        if (websgPeerExited) {
+        if (peers.exit(peerId) && websgPeerExited) {
           const result = websgPeerExited(peerId);
 
           if (result < 0) {
