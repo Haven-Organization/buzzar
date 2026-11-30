@@ -11,7 +11,14 @@ import { Text } from "../../../atoms/text/Text";
 import { useDisableInput } from "../../../hooks/useDisableInput";
 import { useMatrix } from "../../../hooks/useMatrix";
 import { AlertDialog } from "../../session/dialogs/AlertDialog";
-import { CALL_METHOD_LABEL, CallMethod, CallMethodDecision, setCallMethodChooser } from "../../../../matrix";
+import { confirmDialog } from "../confirm-dialog/ConfirmDialog";
+import {
+  CALL_METHOD_LABEL,
+  CallMethod,
+  CallMethodDecision,
+  setCallMethodChooser,
+  setLiveKitServiceAsker,
+} from "../../../../matrix";
 
 interface Pending {
   world: { id: string; name: string; preferredFrom: "world" | "setting" };
@@ -41,7 +48,23 @@ export function CallMethodDialogHost() {
           setPending({ world, decision, resolve });
         })
     );
-    return () => setCallMethodChooser(undefined);
+    // A LiveKit call on a server that isn't ours (livekitService.ts).
+    setLiveKitServiceAsker(({ host, startedBy }) =>
+      confirmDialog({
+        title: "Use Another Server for This Call?",
+        message:
+          `This world's call was started by ${startedBy} and runs on ${host}, which isn't your homeserver's.\n\n` +
+          "Joining gives that server a short-lived proof of who you are. Whoever runs it can't read your messages or " +
+          "use your Matrix account, but until it runs out they could use it to sign in as you on services that accept " +
+          "it, such as bridge widgets. They can also hear the call.\n\n" +
+          `Only join if you trust ${host}. Buzzar remembers it on this device.`,
+        confirmLabel: "Join",
+      })
+    );
+    return () => {
+      setCallMethodChooser(undefined);
+      setLiveKitServiceAsker(undefined);
+    };
   }, []);
 
   if (!pending) return null;

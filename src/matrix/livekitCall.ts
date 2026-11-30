@@ -7,7 +7,7 @@
  *   the same room (e.g. Element Call's `m.call`) are a different slot and aren't counted.
  * - Media and data: one LiveKit room for the world. Its address and access token come from the LiveKit JWT service
  *   (`/sfu/get` with a Matrix OpenID token); everyone uses the service of the call's oldest member, so they all meet
- *   on one server. Our microphone is published as an audio track; the game's data goes as reliable data packets to
+ *   on one server (asking the player first when it isn't their homeserver's: livekitService.ts). Our microphone is published as an audio track; the game's data goes as reliable data packets to
  *   each player (LiveKitDataChannel), so the engine sees the same per-player channels as in a mesh call.
  * - Players: one Member per membership (user + device), matched to its LiveKit participant by identity
  *   (`@user:server:DEVICE`). LiveKit participants without a membership in our slot are ignored.
@@ -34,6 +34,7 @@ import type { Session } from "./session";
 import type { GroupCall, Member } from "./calls";
 import { CallIntent, LocalMedia, MuteSettings } from "./calls";
 import { LiveKitDataChannel } from "./livekitDataChannel";
+import { allowedLiveKitService } from "./livekitService";
 import { liveKitRoomName, MAIN_INSTANCE } from "./instances";
 import { SCREEN_TOPIC } from "../engine/screenshare/screenShare.common";
 export const WORLD_RTC_APPLICATION = "software.haven.world";
@@ -271,11 +272,13 @@ export class LiveKitCall extends EventEmitter<{ change: undefined }> implements 
   /** The LiveKit JWT service to use: the oldest member's (so everyone meets on one server), else our homeserver's. */
   private async serviceUrl(): Promise<string> {
     const memberships = await liveKitMemberships(this.room, this.instance);
+    const own = await homeserverLiveKitService(this.session);
     for (const membership of memberships) {
       const url = serviceUrlOf(membership);
-      if (url) return url;
+      if (!url) continue;
+      const { userId } = this.session;
+      return await allowedLiveKitService(url, { userId, ownService: own, startedBy: membership.userId });
     }
-    const own = await homeserverLiveKitService(this.session);
     if (!own) throw new Error("Your homeserver doesn't offer a LiveKit server for calls.");
     return own;
   }
@@ -296,6 +299,8 @@ export class LiveKitCall extends EventEmitter<{ change: undefined }> implements 
     const response = await fetch(`${serviceUrl.replace(/\/$/, "")}/sfu/get`, {
       signal: AbortSignal.timeout(SFU_TOKEN_TIMEOUT_MS),
       method: "POST",
+      // The token is for this address only: a redirect would carry it to another.
+      redirect: "error",
       headers: { "Content-Type": "application/json" },
       // Each instance meets in a LiveKit room of its own (instances.ts); the service uses this name as given.
       body: JSON.stringify({
