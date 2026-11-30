@@ -37,7 +37,7 @@ import { followHeldBack } from "./heldBack";
 import { startAvatarSync } from "../avatar/avatar.main";
 import { microphoneConstraint, registerMicrophoneSwitcher } from "../../ui/utils/microphone";
 import { liveKitMembershipKey, liveKitMembershipKeyPrefix } from "../../ui/utils/callCleanup";
-import { confirmDialog } from "../../ui/views/components/confirm-dialog/ConfirmDialog";
+import { chooseDialog } from "../../ui/views/components/confirm-dialog/ConfirmDialog";
 
 export interface MatrixNetworkInterface {
   /** Something to tell the player on entering. */
@@ -129,8 +129,24 @@ export class CallChoiceCancelled extends Error {
   }
 }
 
-/** There's no call a session on Haven's world relay could join: the world is entered alone (soloCall.ts). */
-class NoRelayedCall extends Error {}
+/** There's no call to join, and why: the world is entered alone (soloCall.ts). */
+export class NoCall extends Error {}
+
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The world's peer-to-peer call, started if there's none. */
+async function meshCall(session: Session, world: Room): Promise<GroupCall> {
+  // Haven's world relay carries LiveKit calls only.
+  if (activeRelay()) throw new NoCall("This world's call is peer-to-peer, which needs you to sign in to Buzzar");
+  try {
+    return (
+      (await session.callHandler.getCallForRoom(world.id)) ??
+      (await session.callHandler.createCall(world.id, "m.voice", "World Call", CallIntent.Room))
+    );
+  } catch (error) {
+    throw new NoCall(`The call couldn't be started (${reasonOf(error)})`);
+  }
+}
 
 /**
  * Buzzar: the world call to join. New calls use the world's recommended method (or the developer override); if a call
@@ -168,13 +184,40 @@ async function chooseWorldCall(session: Session, world: Room, requestedInstance?
     const { id } = pickInstance(others, cap, requestedInstance);
     return session.callHandler.liveKitCall(world.id, id);
   }
-  if (activeRelay()) throw new NoRelayedCall("This world's call is peer-to-peer, which needs you to sign in to Buzzar");
   // Buzzar (Third Room #126): a peer-to-peer call holds MESH_CALL_CAP players.
-  if (!meshCallHasRoom(open.mesh.length)) throw new MeshCallFull();
-  return (
-    (await session.callHandler.getCallForRoom(world.id)) ??
-    (await session.callHandler.createCall(world.id, "m.voice", "World Call", CallIntent.Room))
-  );
+  if (!activeRelay() && !meshCallHasRoom(open.mesh.length)) throw new MeshCallFull();
+  return meshCall(session, world);
+}
+
+/** Whether anyone else is in the world's LiveKit call (any instance of it). */
+async function othersInLiveKit(session: Session, world: Room): Promise<boolean> {
+  const { livekit } = await session.callHandler.openWorldCalls(world.id);
+  return livekit.some((userId) => userId !== session.userId);
+}
+
+/**
+ * What to join when the world's call can't be. A LiveKit call nobody else is in gives way to a peer-to-peer one without
+ * a word: nobody is missed. One with players in it is asked about, as they won't be seen or heard. Throws NoCall to
+ * enter alone.
+ */
+export async function fallbackCall(session: Session, world: Room, failed: GroupCall, reason: string): Promise<GroupCall> {
+  if (activeRelay() || failed.method !== "livekit") throw new NoCall(reason);
+  if (await othersInLiveKit(session, world)) {
+    const choice = await chooseDialog({
+      title: "Couldn't Connect to the LiveKit Call",
+      message:
+        `${reason}\n\nYou can join a peer-to-peer call instead, or enter alone. Either way, players in the LiveKit ` +
+        "call won't see or hear you, and you won't see or hear them.",
+      confirmLabel: "Join Peer-to-Peer Instead",
+      alternativeLabel: "Enter Alone",
+      cancelLabel: "Back to Menu",
+    });
+    if (choice === "cancel") throw new CallChoiceCancelled();
+    if (choice === "alternative") throw new NoCall(reason);
+  }
+  const { mesh } = await session.callHandler.openWorldCalls(world.id);
+  if (!meshCallHasRoom(mesh.length)) throw new NoCall(`${reason} The peer-to-peer call is full`);
+  return meshCall(session, world);
 }
 
 export async function createMatrixNetworkInterface(
@@ -199,7 +242,7 @@ export async function createMatrixNetworkInterface(
   try {
     groupCall = await chooseWorldCall(session, world, requestedInstance);
   } catch (error) {
-    if (!(error instanceof NoRelayedCall)) throw error;
+    if (!(error instanceof NoCall)) throw error;
     groupCall = new SoloCall(world.id);
     notice = soloNotice(error.message);
   }
@@ -226,35 +269,27 @@ export async function createMatrixNetworkInterface(
   try {
     await groupCall.join(localMedia);
   } catch (error) {
-    if (groupCall.method !== "livekit") throw error;
-    // Buzzar: LiveKit couldn't connect (no LiveKit service, refused, unreachable). Say why, and offer a peer-to-peer
-    // call instead, which the LiveKit call's players can't see or hear.
-    console.error("Couldn't join the LiveKit call", error);
+    console.error(`Couldn't join the ${groupCall.method} call`, error);
     await groupCall.leave().catch(() => undefined);
-    const reason = error instanceof Error ? error.message : String(error);
-    if (activeRelay()) {
-      // Peer-to-peer calls need a sign-in of our own: in on our own instead.
-      // The one we couldn't join isn't ours to show a mute button for.
-      session.callHandler.forgetCall(groupCall);
+    // The one we couldn't join isn't ours to show a mute button for.
+    if (groupCall.method === "livekit") session.callHandler.forgetCall(groupCall);
+    try {
+      groupCall = await fallbackCall(session, world, groupCall, reasonOf(error));
+      await groupCall.join(localMedia);
+    } catch (fallbackError) {
+      if (fallbackError instanceof CallChoiceCancelled) {
+        localMedia.dispose();
+        throw fallbackError;
+      }
+      // In on our own rather than not at all.
+      if (!(fallbackError instanceof NoCall)) console.error("Couldn't join another call", fallbackError);
+      await groupCall.leave().catch(() => undefined);
       groupCall = new SoloCall(world.id);
       await groupCall.join(localMedia);
-      notice = soloNotice(reason);
-    } else {
-      const fallback = await confirmDialog({
-        title: "Couldn't Connect to the LiveKit Call",
-        message:
-          `${reason}\n\nYou can join a peer-to-peer call instead, but players in the LiveKit call won't see or hear ` +
-          "you, and you won't see or hear them.",
-        confirmLabel: "Join Peer-to-Peer Instead",
-        cancelLabel: "Back to Menu",
-      });
-      if (!fallback) throw new CallChoiceCancelled();
-      groupCall =
-        (await session.callHandler.getCallForRoom(world.id)) ??
-        (await session.callHandler.createCall(world.id, "m.voice", "World Call", CallIntent.Room));
-      await groupCall.join(localMedia);
+      notice = soloNotice(reasonOf(fallbackError));
     }
   }
+
   // Buzzar: this device may still be listed in the world's call of the other kind (an app closed without leaving,
   // before switching kinds): drop that, or others are offered a call with a ghost of us in it.
   removeOwnMembership(session, world, groupCall.method === "livekit" ? "mesh" : "livekit");

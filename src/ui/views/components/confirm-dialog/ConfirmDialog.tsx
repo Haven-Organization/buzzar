@@ -15,21 +15,30 @@ export interface ConfirmOptions {
   message?: ReactNode;
   /** The confirm button's label (e.g. "Leave"). Default "OK". */
   confirmLabel?: string;
+  /** Another way to go on, between confirming and cancelling (`chooseDialog`). */
+  alternativeLabel?: string;
   cancelLabel?: string;
   /** Red confirm button, for things that lose something (leave, delete, log out). */
   danger?: boolean;
 }
 
 interface Pending extends ConfirmOptions {
-  resolve: (ok: boolean) => void;
+  resolve: (choice: Choice) => void;
 }
+
+export type Choice = "confirm" | "alternative" | "cancel";
 
 let queue: Pending[] = [];
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 
 /** Asks the person to confirm something; resolves true if they do, false if they cancel or close it. */
-export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
+export function confirmDialog(options: Omit<ConfirmOptions, "alternativeLabel">): Promise<boolean> {
+  return chooseDialog(options).then((choice) => choice === "confirm");
+}
+
+/** Like `confirmDialog`, with `alternativeLabel` as a third answer. Closing it is cancelling. */
+export function chooseDialog(options: ConfirmOptions): Promise<Choice> {
   if (document.pointerLockElement) document.exitPointerLock();
   return new Promise((resolve) => {
     queue = [...queue, { ...options, resolve }];
@@ -37,12 +46,12 @@ export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
   });
 }
 
-function settle(ok: boolean) {
+function settle(choice: Choice) {
   const [current, ...rest] = queue;
   if (!current) return;
   queue = rest;
   emit();
-  current.resolve(ok);
+  current.resolve(choice);
 }
 
 export function ConfirmDialogHost() {
@@ -62,7 +71,7 @@ export function ConfirmDialogHost() {
     <AlertDialog
       open
       title={current.title}
-      requestClose={() => settle(false)}
+      requestClose={() => settle("cancel")}
       content={
         typeof current.message === "string" ? (
           <Text variant="b2" style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
@@ -74,10 +83,15 @@ export function ConfirmDialogHost() {
       }
       buttons={
         <>
-          <Button variant={current.danger ? "danger" : "primary"} onClick={() => settle(true)}>
+          <Button variant={current.danger ? "danger" : "primary"} onClick={() => settle("confirm")}>
             {current.confirmLabel ?? "OK"}
           </Button>
-          <Button variant="secondary" fill="outline" onClick={() => settle(false)}>
+          {current.alternativeLabel && (
+            <Button variant="secondary" onClick={() => settle("alternative")}>
+              {current.alternativeLabel}
+            </Button>
+          )}
+          <Button variant="secondary" fill="outline" onClick={() => settle("cancel")}>
             {current.cancelLabel ?? "Cancel"}
           </Button>
         </>
