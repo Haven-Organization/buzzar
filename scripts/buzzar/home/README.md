@@ -18,7 +18,7 @@ python3 <repo>/scripts/buzzar/home/add-mirror-buttons.py <repo>/public/worlds/ho
 
 Then set its details with `scripts/buzzar/bake-gltf.ts` (name, description, author, and the next `--version`).
 
-Then give it its map picture (`HAVEN_map`, shown when you press O). In Home World, run
+Then give it its map picture (`HAVEN_map`, shown when you press O). In Home World, with its sun shadows on, run
 `await thirdroom.generateWorldMap()` in the console. It returns the picture's `url` and the `area` it covers. Shrink the
 picture to 1024 px webp (about 90 KB), then:
 
