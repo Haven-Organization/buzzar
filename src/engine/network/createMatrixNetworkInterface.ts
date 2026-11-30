@@ -234,6 +234,8 @@ export async function createMatrixNetworkInterface(
     const reason = error instanceof Error ? error.message : String(error);
     if (activeRelay()) {
       // Peer-to-peer calls need a sign-in of our own: in on our own instead.
+      // The one we couldn't join isn't ours to show a mute button for.
+      session.callHandler.forgetCall(groupCall);
       groupCall = new SoloCall(world.id);
       await groupCall.join(localMedia);
       notice = soloNotice(reason);
