@@ -465,9 +465,9 @@ export function armLimbs(boneFor: (bone: HumanBone) => Object3D | undefined): Ma
  * Whether a spring is a sleeve around a limb: named like one and pointing the way the limb does. `limbs` maps a limb
  * bone to the next one down (elbow to wrist).
  */
-function isWornSleeve(bone: Object3D, tail: Vector3, limbs: Map<Object3D, Object3D>) {
+function isWornSleeve(name: string, bone: Object3D, tail: Vector3, limbs: Map<Object3D, Object3D>) {
   const end = bone.parent && limbs.get(bone.parent);
-  if (!end || !SLEEVE.test(bone.name)) return false;
+  if (!end || !SLEEVE.test(name)) return false;
   const along = tail.clone().normalize().applyQuaternion(bone.quaternion);
   return along.dot(end.position.clone().normalize()) >= SLEEVE_ALONG;
 }
@@ -482,11 +482,14 @@ export function createSpringRig(
     facesNegativeZ = false,
     earMotion = DEFAULT_EAR_MOTION,
     limbs = new Map(),
+    nameFor = () => "",
   }: {
     facesNegativeZ?: boolean;
     earMotion?: EarMotionSettings | false;
     /** Arm bones, each with the next one down, to tell sleeves worn around them. */
     limbs?: Map<Object3D, Object3D>;
+    /** The file's name for a node (the game's animation objects have none). */
+    nameFor?: (nodeIndex: number) => string;
   } = {}
 ): SpringRig | undefined {
   const joints: SpringJoint[] = [];
@@ -530,7 +533,8 @@ export function createSpringRig(
       if (initialLocalChildPosition.lengthSq() < 1e-12) continue;
 
       // Buzzar's own cloth settings only: an author's springs (VRM, no kind) keep doing what the author set.
-      const sleeve = chain.kind === "cloth" && isWornSleeve(bone, initialLocalChildPosition, limbs);
+      const sleeve =
+        chain.kind === "cloth" && isWornSleeve(nameFor(chain.joints[i]), bone, initialLocalChildPosition, limbs);
       const maxAngle = settings.maxAngle ?? (sleeve ? SLEEVE_MAX_ANGLE : undefined);
 
       joints.push({

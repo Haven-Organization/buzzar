@@ -604,6 +604,7 @@ function createAvatarAnimationExtras(
       springRig = createSpringRig(chains, objectFor, {
         facesNegativeZ: mapping.facesNegativeZ,
         earMotion: parseEarMotion(loaderCtx.resource.root),
+        nameFor: (index) => loaderCtx.resource.root.nodes?.[index]?.name ?? "",
         limbs: armLimbs((bone) => {
           const index = mapping.bones.get(bone);
           return index === undefined ? undefined : objectFor(index);

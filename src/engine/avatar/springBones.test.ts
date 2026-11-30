@@ -141,11 +141,12 @@ describe("how far springs swing", () => {
     const wrist = new Bone();
     wrist.position.set(0, 0, 0.2);
     elbow.add(wrist);
-    sleeve.name = "Sleeve0_L";
     sleeve.position.set(0, 0, 0.01);
     tip.position.copy(direction).multiplyScalar(0.18);
     const limbs = new Map([[elbow, wrist]]);
-    settle(root, createSpringRig([{ ...spec({ ...heavy, ...settings }), kind }], objectFor, { limbs }));
+    // The bones themselves have no names, as in the game.
+    const nameFor = (i: number) => ["Elbow_L", "Sleeve0_L", "Sleeve0_L_end"][i];
+    settle(root, createSpringRig([{ ...spec({ ...heavy, ...settings }), kind }], objectFor, { limbs, nameFor }));
     return degrees(sleeve);
   }
   const ALONG = new Vector3(0, 0, 1);
