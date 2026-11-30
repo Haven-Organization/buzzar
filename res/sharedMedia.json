@@ -42,6 +42,11 @@
   "/worlds/home/home.glb": {
     "mxc": "mxc://matrix.org/vECnRKTAZMwhPsnVFgjVKtDc",
     "sha256": "3ee05d9beb4235fa63ff1ad8ab81a844da15fb2f08c759e8d3fa2678912cba98",
-    "size": 1795224
+    "size": 1795224,
+    "previous": [
+      "mxc://matrix.org/rQhEQcgcHVrnPuAvcGuVuyCa",
+      "mxc://matrix.org/dIqhQAVbkWfhyWtwtWXQmMJQ",
+      "mxc://matrix.org/zVfoUacNMSQnjMIsuqanLyNO"
+    ]
   }
 }

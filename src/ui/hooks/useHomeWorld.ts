@@ -6,6 +6,7 @@ import defaultWorlds from "../../../res/defaultWorlds.json";
 import { getSessionAuth, MatrixAuth } from "../utils/avatarMatrix";
 import { getJoinedRoomIds, WORLD_ROOM_TYPE } from "../utils/buzzarSpace";
 import { bundledFileUrl } from "../utils/bundledMedia";
+import { shouldUpdateHomeAvatar, updatedHomeWorld } from "../utils/homeWorldUpdate";
 import { useMatrix } from "./useMatrix";
 import { homeWorldAtom } from "../state/homeWorld";
 
@@ -88,22 +89,28 @@ interface HomeWorldAccountData {
 
 export const HOME_ACCOUNT_DATA_TYPE = "org.matrix.msc3815.world.home";
 
-async function updateHomeWorld(session: Session, accountData: HomeWorldAccountData, media: HomeWorldMedia) {
-  const room = session.rooms.get(accountData.room_id);
-
-  if (!room) {
-    throw new Error("Home world not found");
+/** A state event's content from the server; undefined if the room has none. */
+async function readState(session: Session, roomId: string, type: string) {
+  try {
+    return await session.hsApi.state(roomId, type, "").response();
+  } catch (error) {
+    if ((error as { errcode?: string }).errcode === "M_NOT_FOUND") return undefined;
+    throw error;
   }
+}
 
-  await session.hsApi
-    .sendState(room.id, "org.matrix.msc3815.world", "", {
-      version: defaultWorlds.home.version,
-      scene_url: media.sceneUrl,
-      scene_preview_url: media.scenePreviewUrl,
-      home: true,
-    })
-    .response();
-  await session.hsApi.sendState(room.id, "m.room.avatar", "", media.avatar).response();
+/** Gives a Buzzar-made Home World the current scene, unless its owner put in their own (homeWorldUpdate.ts). */
+async function updateHomeWorld(session: Session, roomId: string, media: HomeWorldMedia) {
+  const current = await readState(session, roomId, "org.matrix.msc3815.world");
+  const updated = current && updatedHomeWorld(current, media);
+  // Not marked as updated: if they go back to Buzzar's scene, it's brought up to date then.
+  if (!updated) return;
+  await session.hsApi.sendState(roomId, "org.matrix.msc3815.world", "", updated).response();
+  const avatar = await readState(session, roomId, "m.room.avatar");
+  if (shouldUpdateHomeAvatar(avatar, media.avatar.url)) {
+    await session.hsApi.sendState(roomId, "m.room.avatar", "", media.avatar).response();
+  }
+  await session.setAccountData(HOME_ACCOUNT_DATA_TYPE, { version: defaultWorlds.home.version, room_id: roomId });
 }
 
 /** Resolves with the new room's ID once the server has created it; rejects if creation failed. */
@@ -213,8 +220,16 @@ export function useHomeWorldCheck() {
         });
 
       // The room may not have arrived through sync yet right after it was created; ask the server too.
-      const isJoined = async (roomId: string) =>
-        !!session.rooms.get(roomId) || (await getJoinedRoomIds(await auth())).has(roomId);
+      const isJoined = async (roomId: string) => {
+        if (session.rooms.get(roomId)) return true;
+        try {
+          return (await getJoinedRoomIds(await auth())).has(roomId);
+        } catch (error) {
+          // Not knowing isn't having none: don't offer to make another one.
+          console.warn("Couldn't check the Home World's room:", error);
+          return true;
+        }
+      };
 
       if (!homeAccountData?.room_id || (!homeAccountData.custom && (homeAccountData.version ?? 0) < 4)) {
         const orphan = await findOrphanHomeWorld(session);
@@ -231,11 +246,12 @@ export function useHomeWorldCheck() {
       ) {
         setHome({ status: "ready", roomId: homeAccountData.room_id });
         if (!homeAccountData.custom && (homeAccountData.version ?? 0) < defaultWorlds.home.version) {
-          await updateHomeWorld(session, homeAccountData, await homeWorldMedia(await auth()));
-          await session.setAccountData(HOME_ACCOUNT_DATA_TYPE, {
-            version: defaultWorlds.home.version,
-            room_id: homeAccountData.room_id,
-          });
+          try {
+            await updateHomeWorld(session, homeAccountData.room_id, await homeWorldMedia(await auth()));
+          } catch (error) {
+            // It's still their Home World, just not the latest: tried again at the next startup.
+            console.warn("Couldn't update the Home World:", error);
+          }
         }
       } else {
         setHome({ status: "none" });

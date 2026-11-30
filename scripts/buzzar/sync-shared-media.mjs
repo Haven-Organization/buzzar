@@ -45,7 +45,10 @@ for (const [path, entry] of Object.entries(manifest)) {
   });
   if (!res.ok) throw new Error(`Uploading ${path} failed: ${res.status} ${await res.text()}`);
   const { content_uri: mxc } = await res.json();
-  manifest[path] = { mxc, sha256, size: data.length };
+  // Earlier copies are remembered: they tell a Home World still showing Buzzar's scene from one its owner changed
+  // (src/ui/utils/homeWorldUpdate.ts).
+  const previous = [...(entry.mxc ? [entry.mxc] : []), ...(entry.previous ?? [])];
+  manifest[path] = { mxc, sha256, size: data.length, ...(previous.length > 0 ? { previous } : {}) };
   console.log(`${path} → ${mxc}`);
   changed++;
 }
