@@ -139,6 +139,12 @@ describe("relay homeserver", () => {
     expect((await request("PUT", `${room}/state/${CALL_MEMBER}/${encodeURIComponent(ME)}`, {})).status).toBe(403);
   });
 
+  test("says delayed events are allowed, or vanishing would leave us in the call", async () => {
+    const { request } = makeRelay();
+    const { capabilities } = (await request("GET", "/_matrix/client/v3/capabilities")).body;
+    expect(capabilities["org.matrix.msc4140.delayed_events"]).toEqual({ max_delay_ms: 86400000, max_scheduled: 100 });
+  });
+
   test("blocking is said person by person", async () => {
     const { request, calls } = makeRelay();
     await request("PUT", `/_matrix/client/v3/user/x/account_data/m.ignored_user_list`, {

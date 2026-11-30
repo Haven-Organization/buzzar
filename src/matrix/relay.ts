@@ -43,6 +43,8 @@ export interface RelaySession {
   display_name?: string;
   avatar_url?: string;
   delayed_events: boolean;
+  /** What the server says it allows of them, if it does. */
+  delayed_events_capability?: { max_delay_ms?: number; max_scheduled?: number };
   rooms: RelayRoom[];
   account_data: { type: string; content: Content }[];
   ignored: string[];
@@ -355,7 +357,7 @@ export class RelayHomeserver {
       ["GET", /^\/_matrix\/client\/versions$/, () => this.versions()],
       ["GET", /^account\/whoami$/, () => ({ user_id: me, device_id: this.session.device_id })],
       ["GET", /^pushrules$/, () => ({ global: { override: [], content: [], room: [], sender: [], underride: [] } })],
-      ["GET", /^capabilities$/, () => ({ capabilities: {} })],
+      ["GET", /^capabilities$/, () => ({ capabilities: this.capabilities() })],
       ["GET", /^voip\/turnServer$/, () => ({})],
       ["GET", /^media\/config$/, () => ({})],
       ["POST", /^user\/[^/]+\/filter$/, () => ({ filter_id: "relay" })],
@@ -489,6 +491,18 @@ export class RelayHomeserver {
       if (error instanceof RelayRefused && error.errcode === "M_FORBIDDEN") return notFound();
       throw error;
     }
+  }
+
+  /** matrix-js-sdk takes delayed events left out here to be off: then nothing leaves a call for us if we vanish. */
+  private capabilities() {
+    if (!this.session.delayed_events) return {};
+    const { max_delay_ms: delay, max_scheduled: scheduled } = this.session.delayed_events_capability ?? {};
+    return {
+      "org.matrix.msc4140.delayed_events": {
+        max_delay_ms: typeof delay === "number" ? delay : 24 * 60 * 60 * 1000,
+        max_scheduled: typeof scheduled === "number" ? scheduled : 100,
+      },
+    };
   }
 
   private versions() {
