@@ -49,12 +49,17 @@ async function getSupportedXRSessionModes(): Promise<false | XRSessionMode[]> {
   if ("xr" in navigator && navigator.xr) {
     supportedXRSessionModes = [];
 
-    if (await navigator.xr.isSessionSupported("immersive-ar")) {
-      supportedXRSessionModes.push("immersive-ar");
-    }
+    // Buzzar: in a frame that may not use VR (a Matrix widget), asking throws. That's just no VR, not a failed start.
+    try {
+      if (await navigator.xr.isSessionSupported("immersive-ar")) {
+        supportedXRSessionModes.push("immersive-ar");
+      }
 
-    if (await navigator.xr.isSessionSupported("immersive-vr")) {
-      supportedXRSessionModes.push("immersive-vr");
+      if (await navigator.xr.isSessionSupported("immersive-vr")) {
+        supportedXRSessionModes.push("immersive-vr");
+      }
+    } catch (error) {
+      console.info("VR isn't available here", error);
     }
 
     if (supportedXRSessionModes.length === 0) {

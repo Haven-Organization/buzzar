@@ -151,3 +151,17 @@ Configuration options can be found in the `/config.json` file. You can change th
 If you're hosting your own homeserver on the same domain as the client, you'll also want to adjust the files in the `./well-known` directory to point to your homeserver.
 
 Other client modifications and configuration are up to you. We've left them undocumented for now and encourage you to explore the codebase to see what's possible. However, if you're looking to extensively modify the client's runtime behavior, we suggest you look to see if it's possible with the existing WebSG APIs first. For content to be interoperable across clients, it's important that we all use the same APIs and protocols. If you're interested in getting involved in shaping the future of the glTF or WebSG standards please open an issue on [GitHub](https://github.com/Haven-Organization/buzzar/issues).
+
+## Buzzar as a Matrix widget
+
+Buzzar can run inside another Matrix client, such as Haven, as a widget. Use this address:
+
+```
+https://buzzar.example.org/?widget=1&user=$matrix_user_id&hs=$org.matrix.msc4039.matrix_base_url
+```
+
+The client fills in who its user is and where their homeserver is. Buzzar needs no room and asks for no permissions: it signs in as a session of its own. Sign-in pages don't load in frames, so the user approves Buzzar in a browser tab the first time, which needs a homeserver with the OAuth 2.0 device authorization grant ([MSC4341](https://github.com/matrix-org/matrix-spec-proposals/pull/4341)), or else a password.
+
+- **Headers:** besides the two cross-origin headers, send `Document-Isolation-Policy: isolate-and-require-corp`. It's what lets Buzzar share memory in a frame, and only Chromium browsers (and apps built on them) know it. Elsewhere Buzzar offers to open in a tab.
+- **Mouse:** the client's frame has to allow `allow-pointer-lock` in its `sandbox` for the mouse to be captured. Where it doesn't, players look around by holding the right mouse button.
+- **VR:** not available in a frame that doesn't allow `xr-spatial-tracking`.

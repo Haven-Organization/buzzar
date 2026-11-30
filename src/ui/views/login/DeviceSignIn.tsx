@@ -63,6 +63,8 @@ export function DeviceSignIn({ homeserver, oidc, userId }: Props) {
   const start = async () => {
     const abort = controller.current;
     if (!device || !abort) return;
+    // Before the new tab takes focus, without which the clipboard can't be written.
+    if (!device.codeFilledIn) copy(device.userCode);
     window.open(device.approveUrl, "_blank", "noopener");
     setError(undefined);
     setWaiting(true);
@@ -90,8 +92,18 @@ export function DeviceSignIn({ homeserver, oidc, userId }: Props) {
           <Text>Waiting for you to approve</Text>
         </div>
         <Text variant="b2" color="surface-low">
-          Approve Buzzar in the tab that opened. It should show the code <b>{device.userCode}</b>.
+          {device.codeFilledIn
+            ? "Approve Buzzar in the tab that opened. It should show this code:"
+            : "Enter this code in the tab that opened, and approve Buzzar:"}
         </Text>
+        <div className="flex items-center gap-md">
+          <Text className="DeviceSignIn__code" variant="h2" weight="bold">
+            {device.userCode}
+          </Text>
+          <Button size="sm" fill="outline" type="button" onClick={() => copy(device.userCode)}>
+            Copy
+          </Button>
+        </div>
         <a href={device.approveUrl} target="_blank" rel="noopener noreferrer">
           <Text variant="b2" type="span">
             Open the approval page again
@@ -112,10 +124,25 @@ export function DeviceSignIn({ homeserver, oidc, userId }: Props) {
         {`Approve Buzzar${userId ? ` for ${userId}` : ""} on ${new URL(oidc.issuer).host}. You only do this once.`}
       </Text>
       <Button size="lg" variant="primary" type="button" onClick={device ? start : prepare} disabled={!device && !error}>
-        {device ? "Sign in to Buzzar" : error ? "Try again" : <Dots color="on-primary" />}
+        {device ? (
+          device.codeFilledIn ? (
+            "Sign in to Buzzar"
+          ) : (
+            "Copy Code and Sign In"
+          )
+        ) : error ? (
+          "Try again"
+        ) : (
+          <Dots color="on-primary" />
+        )}
       </Button>
     </>
   );
+}
+
+function copy(text: string) {
+  // Hosts may not allow it; the code is on screen either way.
+  navigator.clipboard?.writeText(text).catch(() => undefined);
 }
 
 function messageOf(e: unknown) {

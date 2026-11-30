@@ -364,8 +364,10 @@ export interface DeviceLogin {
   deviceCode: string;
   /** What the sign-in page shows, for the user to compare. */
   userCode: string;
-  /** Where the user approves (https, with the code filled in when the server does that). */
+  /** Where the user approves (https). */
   approveUrl: string;
+  /** Whether that page comes with the code filled in. Not every server's does (matrix.org's doesn't). */
+  codeFilledIn: boolean;
   /** Milliseconds since the epoch. */
   expiresAt: number;
   /** Seconds between polls. */
@@ -409,6 +411,7 @@ export async function startDeviceLogin(platform: Platform, issuer: string): Prom
     deviceCode: body.device_code,
     userCode: body.user_code,
     approveUrl,
+    codeFilledIn: approveUrl === body.verification_uri_complete,
     expiresAt: Date.now() + (Number(body.expires_in) || 600) * 1000,
     interval: Math.max(1, Number(body.interval) || 5),
   };

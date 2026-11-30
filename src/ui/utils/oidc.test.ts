@@ -113,6 +113,7 @@ describe("device sign-in", () => {
     deviceCode: "secret",
     userCode: "ABCD",
     approveUrl: `${issuer}link`,
+    codeFilledIn: false,
     expiresAt: Date.now() + 60_000,
     interval: 0.001,
   };
@@ -127,9 +128,22 @@ describe("device sign-in", () => {
       interval: 5,
     });
     const device = await startDeviceLogin(platform, issuer);
-    expect(device).toMatchObject({ clientId: "client", userCode: "ABCD", approveUrl: `${issuer}link?code=ABCD` });
+    expect(device).toMatchObject({
+      clientId: "client",
+      userCode: "ABCD",
+      approveUrl: `${issuer}link?code=ABCD`,
+      codeFilledIn: true,
+    });
     const registration = JSON.parse(requests.find((r) => r.url.endsWith("/register"))!.body);
     expect(registration.grant_types).toContain("urn:ietf:params:oauth:grant-type:device_code");
+  });
+
+  test("a server that doesn't fill the code in", async () => {
+    mockServer({ device_code: "secret", user_code: "ABCD", verification_uri: `${issuer}link` });
+    expect(await startDeviceLogin(platform, issuer)).toMatchObject({
+      approveUrl: `${issuer}link`,
+      codeFilledIn: false,
+    });
   });
 
   test("only opens web pages", async () => {

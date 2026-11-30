@@ -35,6 +35,7 @@ import {
   SetPeerAvatarMessage,
   SetPeerAvatarMessageType,
 } from "../../../engine/avatar/avatar.common";
+import { requestGamePointerLock } from "../../utils/pointerLock";
 
 export default function GLTFViewer() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -167,7 +168,7 @@ export default function GLTFViewer() {
 
   const onClickCanvas = useCallback(() => {
     if (canvasRef.current) {
-      canvasRef.current.requestPointerLock();
+      requestGamePointerLock(canvasRef.current);
     }
   }, []);
 
