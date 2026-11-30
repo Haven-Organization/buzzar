@@ -17,6 +17,7 @@ import { userProfileAtom } from "../../../state/userProfile";
 import { RageshakeDialog } from "../rageshake/RageshakeDialog";
 import { deviceVerificationAtom } from "../../../state/deviceVerification";
 import { confirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
+import { activeRelay } from "../../../../matrix";
 
 export function UserMenu() {
   const { session, platform, logout } = useMatrix(true);
@@ -71,21 +72,23 @@ export function UserMenu() {
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={() => setBugReport(true)}>Report Bug</DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => {
-                  confirmDialog({
-                    title: "Log Out?",
-                    message: "You'll need to sign in again to use Buzzar on this device.",
-                    confirmLabel: "Log Out",
-                    danger: true,
-                  }).then((ok) => {
-                    if (ok) logout();
-                  });
-                }}
-                variant="danger"
-              >
-                Logout
-              </DropdownMenuItem>
+              {!activeRelay() && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    confirmDialog({
+                      title: "Log Out?",
+                      message: "You'll need to sign in again to use Buzzar on this device.",
+                      confirmLabel: "Log Out",
+                      danger: true,
+                    }).then((ok) => {
+                      if (ok) logout();
+                    });
+                  }}
+                  variant="danger"
+                >
+                  Logout
+                </DropdownMenuItem>
+              )}
             </div>
           </div>
         }

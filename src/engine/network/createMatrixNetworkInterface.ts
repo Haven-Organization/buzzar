@@ -9,6 +9,7 @@ import {
   Client,
   decideCallMethod,
   getCallMethodChooser,
+  activeRelay,
   LiveKitCall,
   GroupCall,
   LocalMedia,
@@ -160,6 +161,9 @@ async function chooseWorldCall(session: Session, world: Room, requestedInstance?
     const { id } = pickInstance(others, cap, requestedInstance);
     return session.callHandler.liveKitCall(world.id, id);
   }
+  if (activeRelay()) {
+    throw new Error("This world's call is peer-to-peer, which needs you to sign in to Buzzar. Open Buzzar in a tab.");
+  }
   // Buzzar (Third Room #126): a peer-to-peer call holds MESH_CALL_CAP players.
   if (!meshCallHasRoom(open.mesh.length)) throw new MeshCallFull();
   return (
@@ -181,6 +185,9 @@ export async function createMatrixNetworkInterface(
   if (!session) {
     throw new Error("You must initialize the client session before creating the network interface");
   }
+
+  // Buzzar: in Haven without a sign-in, chat and the call are for the world we say we're in (relay.ts).
+  await activeRelay()?.enterWorld(world.id);
 
   let groupCall = await chooseWorldCall(session, world, requestedInstance);
 
@@ -211,6 +218,8 @@ export async function createMatrixNetworkInterface(
     console.error("Couldn't join the LiveKit call", error);
     await groupCall.leave().catch(() => undefined);
     const reason = error instanceof Error ? error.message : String(error);
+    // Peer-to-peer calls need a sign-in of our own.
+    if (activeRelay()) throw error;
     const fallback = await confirmDialog({
       title: "Couldn't Connect to the LiveKit Call",
       message:

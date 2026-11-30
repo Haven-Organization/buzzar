@@ -2,7 +2,15 @@
  * Buzzar's Matrix layer (plan 02): signing in and starting a session on matrix-js-sdk: finding what a homeserver
  * offers, password / SSO-token / OIDC logins, saved sessions, sync start-up and sign-out.
  */
-import { ClientEvent, createClient, HttpApiEvent, IndexedDBStore, MatrixClient, SyncState } from "matrix-js-sdk";
+import {
+  ClientEvent,
+  createClient,
+  HttpApiEvent,
+  IndexedDBStore,
+  MatrixClient,
+  MemoryStore,
+  SyncState,
+} from "matrix-js-sdk";
 import { SlidingSync, SlidingSyncEvent, SlidingSyncState } from "matrix-js-sdk/lib/sliding-sync";
 
 import { encryptCallSignalling } from "./callSignalling";
@@ -18,6 +26,7 @@ import {
   takeOidcLoginState,
 } from "./oidc";
 import { ISessionInfo, Platform } from "./platform";
+import { RELAY_BASE, RelayHomeserver, installRelay } from "./relay";
 import { TimelineEntry } from "./room";
 import { Session } from "./session";
 import { markStartup } from "./startupTiming";
@@ -334,17 +343,36 @@ export class Client {
     await this.startSession(info);
   }
 
-  private async startSession(info: ISessionInfo) {
+  /** Starts without a sign-in, on Haven's world relay (relay.ts). Nothing about it is kept in this browser. */
+  async startWithRelay(relay: RelayHomeserver): Promise<void> {
+    installRelay(relay);
+    const info: ISessionInfo = {
+      id: "relay",
+      deviceId: relay.session.device_id,
+      userId: relay.session.user_id,
+      homeserver: RELAY_BASE,
+      homeServer: RELAY_BASE,
+      // Never a real one: requests need something to put in their headers.
+      accessToken: "relay",
+      lastUsed: Date.now(),
+    };
+    this.platform.sessionInfoStorage.setUnsaved(info);
+    await this.startSession(info, relay);
+  }
+
+  private async startSession(info: ISessionInfo, relay?: RelayHomeserver) {
     this.sessionId = info.id;
     this.loadStatus.set(LoadStatus.Loading);
     const homeserver = (info.homeserver ?? info.homeServer).replace(/\/+$/, "");
     const { sessionInfoStorage } = this.platform;
 
-    const store = new IndexedDBStore({
-      indexedDB: window.indexedDB,
-      localStorage: window.localStorage,
-      dbName: `buzzar-sync-${info.id}`,
-    });
+    const store = relay
+      ? new MemoryStore()
+      : new IndexedDBStore({
+          indexedDB: window.indexedDB,
+          localStorage: window.localStorage,
+          dbName: `buzzar-sync-${info.id}`,
+        });
 
     const client = createClient({
       baseUrl: homeserver,
@@ -353,6 +381,7 @@ export class Client {
       userId: info.userId,
       deviceId: info.deviceId,
       store,
+      ...(relay ? { fetchFn: relay.fetch as typeof fetch } : {}),
       timelineSupport: true,
       // World calls: join without a microphone if there is none. The SDK can't encrypt call set-up messages itself
       // on Rust crypto, so it's told not to, and callSignalling.ts encrypts them instead.
@@ -371,6 +400,9 @@ export class Client {
     });
     this.matrix = client;
     sessionInfoStorage.setLive(info.id, () => client.getAccessToken());
+    if (relay) {
+      client.uploadContent = (file, opts) => relay.upload(file as Blob, opts?.name);
+    }
     // (After createClient: the store has to belong to a client before it starts.)
     // Classic and sliding sync can't continue from each other's cache: start clean after the setting changed.
     if (takeSyncStoreReset()) await store.deleteAllData().catch(() => undefined);
@@ -381,7 +413,7 @@ export class Client {
     this.loadStatus.set(LoadStatus.SessionSetup);
     // Developers can skip encryption (localStorage "buzzar.devNoCrypto" = "1"), e.g. to try a build with a token that
     // belongs to another client's device without touching that device's keys.
-    const cryptoWanted = !flag("buzzar.devNoCrypto");
+    const cryptoWanted = !relay && !flag("buzzar.devNoCrypto");
     const started = performance.now();
     if (cryptoWanted) {
       try {
@@ -445,7 +477,7 @@ export class Client {
     const startRooms = getStartRooms(info.userId);
     const ALL_ROOMS = [[0, 499]];
     const ROOMS_PER_STEP = 50;
-    if (isSlidingSyncEnabled()) {
+    if (!relay && isSlidingSyncEnabled()) {
       const fastStart = startRooms.length > 0;
       const lists = new Map([
         ["all", { ranges: fastStart ? [[0, 9]] : ALL_ROOMS, timeline_limit: 1, required_state: SLIDING_SYNC_STATE }],
