@@ -14,6 +14,7 @@ import {
   DEFAULT_EAR_MOTION,
   parseEarMotion,
   parseHavenSprings,
+  SLEEVE_MAX_ANGLE,
 } from "./springBones";
 
 const mapping = (bones: Record<string, number>): HumanoidMapping => ({
@@ -110,6 +111,53 @@ describe("spring bone simulation", () => {
     for (let i = 0; i < 120; i++) updateSpringRig(rig, root, at(0, 0, 0), 1 / 60);
     const ball = new Vector3(0, 0.03, 0.1).applyMatrix4(head.matrixWorld);
     expect(tipWorld(tip).distanceTo(ball)).toBeGreaterThanOrEqual(0.05 - 1e-4);
+  });
+});
+
+describe("how far springs swing", () => {
+  const heavy = { stiffness: 0.2, gravityPower: 1 };
+  const degrees = (bone: Bone) => (2 * Math.acos(Math.min(1, Math.abs(bone.quaternion.w))) * 180) / Math.PI;
+  const settle = (root: Group, rig: ReturnType<typeof createSpringRig>) => {
+    for (let i = 0; i < 120; i++) updateSpringRig(rig!, root, at(0, 0, 0), 1 / 60);
+  };
+
+  it("stops at the file's maxAngle", () => {
+    const { root, hair, tip, objectFor } = makeChain();
+    settle(root, createSpringRig([spec({ ...heavy, maxAngle: 5 })], objectFor));
+    expect(degrees(hair)).toBeCloseTo(5, 2);
+    expect(tipWorld(tip).distanceTo(new Vector3().setFromMatrixPosition(hair.matrixWorld))).toBeCloseTo(0.1, 4);
+  });
+
+  it("reads maxAngle from HAVEN_avatar_motion and bakes it back", () => {
+    const gltf = { nodes: [{}], extensions: { HAVEN_avatar_motion: { springs: [{ joints: [0], maxAngle: 7 }] } } };
+    const chains = parseHavenSprings(gltf)!;
+    expect((chains[0].settings as SpringSettings).maxAngle).toBe(7);
+    expect(bakeAvatarMotion(chains, false).springs[0].maxAngle).toBe(7);
+  });
+
+  /** A forearm along +Z with a sleeve bone on it pointing along `direction`. */
+  function makeSleeve(direction: Vector3, settings: Partial<SpringSettings> = {}, kind: string | undefined = "cloth") {
+    const { root, head: elbow, hair: sleeve, tip, objectFor } = makeChain();
+    const wrist = new Bone();
+    wrist.position.set(0, 0, 0.2);
+    elbow.add(wrist);
+    sleeve.name = "Sleeve0_L";
+    sleeve.position.set(0, 0, 0.01);
+    tip.position.copy(direction).multiplyScalar(0.18);
+    const limbs = new Map([[elbow, wrist]]);
+    settle(root, createSpringRig([{ ...spec({ ...heavy, ...settings }), kind }], objectFor, { limbs }));
+    return degrees(sleeve);
+  }
+  const ALONG = new Vector3(0, 0, 1);
+
+  it("keeps a sleeve around the arm, so the arm doesn't come through it", () => {
+    expect(makeSleeve(ALONG)).toBeCloseTo(SLEEVE_MAX_ANGLE, 2);
+  });
+
+  it("leaves a sleeve's hanging part, a file's own limit and an author's own springs alone", () => {
+    expect(makeSleeve(new Vector3(0, -0.5, 0.87).normalize())).toBeGreaterThan(5);
+    expect(makeSleeve(ALONG, { maxAngle: 12 })).toBeCloseTo(12, 2);
+    expect(makeSleeve(ALONG, {}, "")).toBeGreaterThan(5);
   });
 });
 

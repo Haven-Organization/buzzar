@@ -32,6 +32,10 @@ To write the extension from what Buzzar does today, then tune it by hand, see [B
 
 Each listed joint keeps a tail point a bone length away, moved by inertia and gravity and pulled back toward the joint's rest direction by its stiffness, then pushed out of colliders. This is the same model as VRM's spring bones. A joint that several listed joints branch from (a hair root, a hat's crown) stays put, and its strands swing. Springs follow the animated pose: they're simulated after the body animation each frame, by every viewer, and never sent over the network.
 
+### Sleeves
+
+A sleeve fits closely around the arm, so even a small droop brings the arm out through the top of it. A spring with `"kind": "cloth"` whose bone is named like `sleeve`, `sode` or `cuff`, sits on an arm bone and points along the arm (within 20°) therefore swings at most 1°, unless it gives its own `maxAngle`. A sleeve's hanging part points away from the arm, so it swings freely.
+
 ## Idle ear motion
 
 Ears, meaning springs with `"kind": "ear"`, move on their own every so often, like a horse's or a cat's:
@@ -81,12 +85,13 @@ The extension sits on the glTF root.
 | Property       | Type        | Description                                                                                                                                                                    | Default      |
 | -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
 | `joints`       | `number[]`  | Node indices of the chain, parent first. Usually skin joints; branching chains are fine (list every joint of every strand).                                                    | required     |
-| `kind`         | `string`    | What it is: `ear`, `tail`, `hair`, `skirt`, `cloth`, `breast`, `hat`, or anything else. Only `ear` changes behaviour today (idle ear motion).                                  | none         |
+| `kind`         | `string`    | What it is: `ear`, `tail`, `hair`, `skirt`, `cloth`, `breast`, `hat`, or anything else. `ear` has idle ear motion, and `cloth` can be a [sleeve](#sleeves).                    | none         |
 | `stiffness`    | `number`    | Pull back toward the rest pose, roughly 0–4.                                                                                                                                   | `1`          |
 | `gravityPower` | `number`    | Strength of gravity, roughly 0–2.                                                                                                                                              | `0`          |
 | `gravityDir`   | `number[3]` | Gravity direction in world space.                                                                                                                                              | `[0, -1, 0]` |
 | `dragForce`    | `number`    | 0 keeps swinging, 1 has no inertia.                                                                                                                                            | `0.5`        |
 | `hitRadius`    | `number`    | Radius of each joint for collisions, in metres.                                                                                                                                | `0.02`       |
+| `maxAngle`     | `number`    | The furthest it may swing from its rest direction, in degrees (0–180). See [sleeves](#sleeves).                                                                                | no limit     |
 | `lastIsTip`    | `boolean`   | The last joint only marks where the one before it ends and isn't simulated (as in VRM 1.0).                                                                                    | `false`      |
 | `colliders`    | `object[]`  | Spheres or capsules the chain can't pass through: `{ "node": n, "offset": [x, y, z], "radius": r }`, plus `"tail": [x, y, z]` for a capsule. Offsets are in that node's space. | none         |
 

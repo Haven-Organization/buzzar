@@ -49,7 +49,7 @@ import {
   SetPeerAvatarMessageType,
 } from "./avatar.common";
 import { checkAvatarLimits, computeAvatarStats, getHumanoidMapping, HumanoidMapping, HumanBone } from "./humanoid";
-import { createSpringRig, getSpringChains, parseEarMotion, SpringRig, updateSpringRig } from "./springBones";
+import { armLimbs, createSpringRig, getSpringChains, parseEarMotion, SpringRig, updateSpringRig } from "./springBones";
 import { createFaceRig, FaceRig, getFaceSpec, updateFaceRig } from "./face";
 import {
   applyBindPose,
@@ -604,6 +604,10 @@ function createAvatarAnimationExtras(
       springRig = createSpringRig(chains, objectFor, {
         facesNegativeZ: mapping.facesNegativeZ,
         earMotion: parseEarMotion(loaderCtx.resource.root),
+        limbs: armLimbs((bone) => {
+          const index = mapping.bones.get(bone);
+          return index === undefined ? undefined : objectFor(index);
+        }),
       });
     }
   } catch (error) {

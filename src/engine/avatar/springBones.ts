@@ -22,7 +22,7 @@
  */
 import { Matrix4, Object3D, Quaternion, Vector3 } from "three";
 
-import type { HumanoidMapping } from "./humanoid";
+import type { HumanBone, HumanoidMapping } from "./humanoid";
 
 export interface SpringSettings {
   /** Pull back toward the rest pose (VRM "stiffness"/"stiffiness"), roughly 0–4. */
@@ -35,6 +35,8 @@ export interface SpringSettings {
   dragForce: number;
   /** Radius of the joint for collisions, in the joint's world scale. */
   hitRadius: number;
+  /** Buzzar: the furthest it may swing from its rest direction, in degrees (no limit if not given). */
+  maxAngle?: number;
 }
 
 export type SpringCollider =
@@ -60,6 +62,8 @@ interface SpringJoint {
   restOffset?: Quaternion;
   /** Buzzar: stiffness multiplier while it's being moved on purpose (quick ear twitches stay quick). */
   stiffnessScale?: number;
+  /** Buzzar: the furthest it may swing from rest (radians): the file's maxAngle, or a sleeve's (SLEEVE_MAX_ANGLE). */
+  maxAngle?: number;
 }
 
 /** Buzzar: an ear that moves on its own: the first simulated joint(s) of an ear chain. */
@@ -347,6 +351,7 @@ export function parseHavenSprings(gltf: GLTFLike): SpringChainSpec[] | undefined
       gravityDir: new Vector3(...vec(spring.gravityDir, DOWN)).normalize(),
       dragForce: num(spring.dragForce, 0.5),
       hitRadius: num(spring.hitRadius, 0.02),
+      ...(typeof spring.maxAngle === "number" ? { maxAngle: Math.min(180, Math.max(0, spring.maxAngle)) } : {}),
     };
     const colliders = (Array.isArray(spring.colliders) ? spring.colliders : []).filter(isRecord).flatMap((c) =>
       isNode(c.node)
@@ -427,12 +432,44 @@ export function bakeAvatarMotion(chains: SpringChainSpec[], earMotion: EarMotion
         gravityDir: [round(s.gravityDir.x), round(s.gravityDir.y), round(s.gravityDir.z)],
         dragForce: round(s.dragForce),
         hitRadius: round(s.hitRadius),
+        ...(s.maxAngle !== undefined ? { maxAngle: round(s.maxAngle) } : {}),
         ...(c.colliders.length ? { colliders: c.colliders } : {}),
       };
     }),
     earMotion: earMotion === false ? { enabled: false } : { enabled: true, ...earMotion },
     ...(face ? { face } : {}),
   };
+}
+
+/** A sleeve worn around the arm, rather than something dangling from it (see isWornSleeve). */
+const SLEEVE = /sleeve|sode|cuff/i;
+/** How nearly along the arm a sleeve's bone must point to count as around it (a hanging hem's doesn't). */
+const SLEEVE_ALONG = Math.cos((20 * Math.PI) / 180);
+/** How far a sleeve around the arm swings (degrees), unless the file says: further, and the arm comes through it. */
+export const SLEEVE_MAX_ANGLE = 1;
+
+/** The arm bones, each with the next one down, for createSpringRig's `limbs`. */
+export function armLimbs(boneFor: (bone: HumanBone) => Object3D | undefined): Map<Object3D, Object3D> {
+  const limbs = new Map<Object3D, Object3D>();
+  for (const side of ["left", "right"] as const) {
+    const bones = [boneFor(`${side}UpperArm`), boneFor(`${side}LowerArm`), boneFor(`${side}Hand`)];
+    bones.forEach((bone, i) => {
+      const next = bones[i + 1];
+      if (bone && next?.parent === bone) limbs.set(bone, next);
+    });
+  }
+  return limbs;
+}
+
+/**
+ * Whether a spring is a sleeve around a limb: named like one and pointing the way the limb does. `limbs` maps a limb
+ * bone to the next one down (elbow to wrist).
+ */
+function isWornSleeve(bone: Object3D, tail: Vector3, limbs: Map<Object3D, Object3D>) {
+  const end = bone.parent && limbs.get(bone.parent);
+  if (!end || !SLEEVE.test(bone.name)) return false;
+  const along = tail.clone().normalize().applyQuaternion(bone.quaternion);
+  return along.dot(end.position.clone().normalize()) >= SLEEVE_ALONG;
 }
 
 // --- Rig ------------------------------------------------------------------------------------------
@@ -444,7 +481,13 @@ export function createSpringRig(
   {
     facesNegativeZ = false,
     earMotion = DEFAULT_EAR_MOTION,
-  }: { facesNegativeZ?: boolean; earMotion?: EarMotionSettings | false } = {}
+    limbs = new Map(),
+  }: {
+    facesNegativeZ?: boolean;
+    earMotion?: EarMotionSettings | false;
+    /** Arm bones, each with the next one down, to tell sleeves worn around them. */
+    limbs?: Map<Object3D, Object3D>;
+  } = {}
 ): SpringRig | undefined {
   const joints: SpringJoint[] = [];
   const seen = new Set<Object3D>();
@@ -486,7 +529,12 @@ export function createSpringRig(
         : new Vector3(0, 0.07, 0);
       if (initialLocalChildPosition.lengthSq() < 1e-12) continue;
 
+      // Buzzar's own cloth settings only: an author's springs (VRM, no kind) keep doing what the author set.
+      const sleeve = chain.kind === "cloth" && isWornSleeve(bone, initialLocalChildPosition, limbs);
+      const maxAngle = settings.maxAngle ?? (sleeve ? SLEEVE_MAX_ANGLE : undefined);
+
       joints.push({
+        maxAngle: maxAngle === undefined ? undefined : (maxAngle * Math.PI) / 180,
         bone,
         child,
         settings,
@@ -635,6 +683,9 @@ function updateEars(ears: EarMotion, dt: number, random: () => number) {
 const _worldPos = new Vector3();
 const _parentWorldRot = new Quaternion();
 const _tmpQ = new Quaternion();
+const _restRot = new Quaternion();
+const _limited = new Quaternion();
+const _rest = new Vector3();
 const _inertia = new Vector3();
 const _stiff = new Vector3();
 const _next = new Vector3();
@@ -705,6 +756,7 @@ function stepJoint(joint: SpringJoint, dt: number, floorY: number) {
   _inertia.subVectors(joint.currentTail, joint.prevTail).multiplyScalar(1 - settings.dragForce);
   _tmpQ.copy(_parentWorldRot).multiply(joint.initialLocalRotation);
   if (joint.restOffset) _tmpQ.multiply(joint.restOffset);
+  _restRot.copy(_tmpQ);
   _stiff
     .copy(joint.boneAxis)
     .applyQuaternion(_tmpQ)
@@ -728,6 +780,18 @@ function stepJoint(joint: SpringJoint, dt: number, floorY: number) {
     if (_tmpV.lengthSq() < 1e-12) _tmpV.set(1, 0, 0);
     _next.copy(_worldPos).addScaledVector(_tmpV.normalize(), across);
     _next.y = _worldPos.y + dy;
+  }
+
+  if (joint.maxAngle !== undefined) {
+    // Last, so nothing swings it further. Bring the tail back to the edge of the cone around the rest direction.
+    _rest.copy(joint.boneAxis).applyQuaternion(_restRot);
+    _tmpV.subVectors(_next, _worldPos).normalize();
+    const angle = _rest.angleTo(_tmpV);
+    if (angle > joint.maxAngle) {
+      _tmpQ.setFromUnitVectors(_rest, _tmpV);
+      _limited.identity().slerp(_tmpQ, joint.maxAngle / angle);
+      _next.copy(_rest).applyQuaternion(_limited).multiplyScalar(boneLength).add(_worldPos);
+    }
   }
 
   joint.prevTail.copy(joint.currentTail);
