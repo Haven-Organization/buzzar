@@ -206,15 +206,16 @@ def main(src, pump_wav, spray_wav, out, spray_start=None, sound_credits=CC0_SOUN
         {"name": "Pump", "bufferView": add_buffer_view(gltf, binary, open(pump_wav, "rb").read()), "mimeType": "audio/wav"},
     ]
     audio["sources"] = [
-        {"name": "Spray", "audio": 0, "loop": True, "gain": 0.8},
-        {"name": "Pump", "audio": 1, "gain": 1.0},
+        # Quieter than someone talking right next to it, so it doesn't cover voices.
+        {"name": "Spray", "audio": 0, "loop": True, "gain": 0.45},
+        {"name": "Pump", "audio": 1, "gain": 0.63},
     ]
     sounds = {"spray": 0, "pump": 1}
     if spray_start:
         audio["audio"].append(
             {"name": "Spray Start", "bufferView": add_buffer_view(gltf, binary, open(spray_start, "rb").read()), "mimeType": "audio/wav"}
         )
-        audio["sources"].append({"name": "Spray Start", "audio": 2, "gain": 0.8})
+        audio["sources"].append({"name": "Spray Start", "audio": 2, "gain": 0.32})
         sounds["start"] = 2
         # Where the loop takes over: the clip's end, or earlier when the clip overlaps the loop's start.
         start_length = round(start_length or wav_seconds(spray_start), 3)
