@@ -14,6 +14,7 @@ export const RELAY_VERSION = 1;
 export const RELAY_BASE = "https://world-relay.invalid";
 
 const HELLO_TIMEOUT_MS = 2500;
+const HELLO_DELAY_MS = 500;
 const CALL_MEMBER = "org.matrix.msc3401.call.member";
 const WORLD = "org.matrix.msc3815.world";
 const AVATAR_KEY = "software.haven.world.avatar";
@@ -85,7 +86,7 @@ export class RelayConnection {
 export function connectRelay(win: Window = window): Promise<RelayConnection | undefined> {
   if (win.parent === win) return Promise.resolve(undefined);
   return new Promise((resolve) => {
-    let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => finish(undefined), HELLO_TIMEOUT_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = (connection: RelayConnection | undefined) => {
       clearTimeout(timer);
       win.removeEventListener("message", onMessage);
@@ -102,13 +103,24 @@ export function connectRelay(win: Window = window): Promise<RelayConnection | un
       } else if (event.data.type === "refused") finish(undefined);
     };
     win.addEventListener("message", onMessage);
-    // Nothing private in it, and desktop apps' own origins can't all be named as a target.
-    win.parent.postMessage({ api: RELAY_API, type: "hello", version: RELAY_VERSION }, "*");
+    // Haven ends the connection when something loads in the frame, so it's made once this page has: and a moment
+    // later, as word of that gets to Haven another way. Nothing private is in it, and desktop apps' own origins can't
+    // all be named as a target.
+    const hello = () =>
+      setTimeout(() => {
+        timer = setTimeout(() => finish(undefined), HELLO_TIMEOUT_MS);
+        win.parent.postMessage({ api: RELAY_API, type: "hello", version: RELAY_VERSION }, "*");
+      }, HELLO_DELAY_MS);
+    if (win.document.readyState === "complete") hello();
+    else win.addEventListener("load", hello, { once: true });
   });
 }
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+/** An endpoint there's no such thing as: matrix-js-sdk then tries an older one, or goes without. */
+const unrecognized = () =>
+  json({ errcode: "M_UNRECOGNIZED", error: "Not available without signing in to Buzzar" }, 404);
 const refused = (message = "Not available without signing in to Buzzar") =>
   json({ errcode: "M_FORBIDDEN", error: message }, 403);
 const notFound = () => json({ errcode: "M_NOT_FOUND", error: "Not found" }, 404);
@@ -200,7 +212,7 @@ export class RelayHomeserver {
       const parts = match.slice(1).map((part) => (part === undefined ? "" : decodeURIComponent(part)));
       return this.answer(() => handler({ query: url.searchParams, body, signal: init.signal }, ...parts));
     }
-    return refused();
+    return unrecognized();
   };
 
   private async answer(handle: () => unknown): Promise<Response> {
@@ -403,6 +415,14 @@ export class RelayHomeserver {
 
       // Calls
       [
+        "PUT",
+        /^org\.matrix\.msc4140\/rooms\/([^/]+)\/delayed_event\/([^/]+)\/[^/]+$/,
+        ({ body }, id, type) =>
+          type === CALL_MEMBER && typeof body.state_key === "string"
+            ? this.callMembership(id, body.state_key, body.content, body.delay_ms)
+            : refused(),
+      ],
+      [
         "POST",
         /^org\.matrix\.msc4140\/delayed_events\/([^/]+)(?:\/([^/]+))?$/,
         ({ body }, id, action) => call("call.delayed", { delay_id: id, action: action || body.action }),
@@ -412,7 +432,7 @@ export class RelayHomeserver {
       [
         "GET",
         /^user\/[^/]+\/account_data\/([^/]+)$/,
-        (_, type) => (type === "m.ignored_user_list" ? this.ignoredEvent().content : call("account.get", { type })),
+        (_, type) => (type === "m.ignored_user_list" ? this.ignoredEvent().content : this.getAccountData(type)),
       ],
       [
         "PUT",
@@ -461,6 +481,16 @@ export class RelayHomeserver {
     ];
   }
 
+  /** Types Haven doesn't give out (old names of Buzzar's, the user's own) read as not there. */
+  private async getAccountData(type: string) {
+    try {
+      return await this.connection.call("account.get", { type });
+    } catch (error) {
+      if (error instanceof RelayRefused && error.errcode === "M_FORBIDDEN") return notFound();
+      throw error;
+    }
+  }
+
   private versions() {
     return {
       versions: ["v1.11", "v1.12", "v1.13", "v1.14", "v1.15"],
@@ -490,18 +520,22 @@ export class RelayHomeserver {
     return created;
   }
 
+  private callMembership(roomId: string, key: string, content: Content, delay?: number) {
+    const prefix = `_${this.session.user_id}_${this.session.device_id}_${RTC_APPLICATION}`;
+    if (!key.startsWith(prefix)) return refused("Peer-to-peer calls need you to sign in to Buzzar");
+    return this.connection.call("call.membership", {
+      room_id: roomId,
+      instance: key.slice(prefix.length),
+      content,
+      ...(delay ? { delay } : {}),
+    });
+  }
+
   private putState(roomId: string, type: string, key: string, content: Content, query: URLSearchParams) {
-    const { user_id: me, device_id: device } = this.session;
+    const { user_id: me } = this.session;
     if (type === CALL_MEMBER) {
-      const prefix = `_${me}_${device}_${RTC_APPLICATION}`;
-      if (!key.startsWith(prefix)) return refused("Peer-to-peer calls need you to sign in to Buzzar");
       const delay = query.get("org.matrix.msc4140.delay");
-      return this.connection.call("call.membership", {
-        room_id: roomId,
-        instance: key.slice(prefix.length),
-        content,
-        ...(delay ? { delay: Number(delay) } : {}),
-      });
+      return this.callMembership(roomId, key, content, delay ? Number(delay) : undefined);
     }
     if (type === "m.room.member") {
       if (key !== me || content.membership !== "join") return refused();

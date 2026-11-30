@@ -521,7 +521,7 @@ export class Client {
       const home = client.getAccountData("org.matrix.msc3815.world.home" as never)?.getContent() as
         | { room_id?: string }
         | undefined;
-      setStartRooms(info.userId, [typeof home?.room_id === "string" ? home.room_id : undefined]);
+      if (!relay) setStartRooms(info.userId, [typeof home?.room_id === "string" ? home.room_id : undefined]);
     });
     // Rooms come with only their latest few events; chats page back for more when they're opened.
     await client.startClient({ lazyLoadMembers: true, initialSyncLimit: 3, slidingSync });

@@ -297,7 +297,7 @@ export function MatrixRootView() {
   const href = window.location.href;
   const WORLD_PATH_REG = /^\S+(\/world\/(!|#)\S+:\S+)$/;
 
-  if (href.match(WORLD_PATH_REG) && !sessionInfo) {
+  if (href.match(WORLD_PATH_REG) && !sessionInfo && relayChecked && !activeRelay()) {
     localStorage.setItem("on_login_redirect_uri", href);
   }
 

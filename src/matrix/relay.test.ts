@@ -125,10 +125,15 @@ describe("relay homeserver", () => {
     const content = { application: "software.haven.world" };
     await request("PUT", `${room}/state/${CALL_MEMBER}/${key}`, content);
     await request("PUT", `${room}/state/${CALL_MEMBER}/${key}?org.matrix.msc4140.delay=8000`, {});
+    const delayed = `/_matrix/client/unstable/org.matrix.msc4140/rooms/${encodeURIComponent(WORLD)}/delayed_event`;
+    const body = { delay_ms: 9000, content: {}, state_key: decodeURIComponent(key) };
+    await request("PUT", `${delayed}/${CALL_MEMBER}/txn`, body);
+    expect((await request("PUT", `${delayed}/m.room.name/txn`, body)).status).toBe(403);
     await request("POST", `/_matrix/client/unstable/org.matrix.msc4140/delayed_events/d1/restart`);
     expect(calls).toEqual([
       ["call.membership", { room_id: WORLD, instance: "main", content }],
       ["call.membership", { room_id: WORLD, instance: "main", content: {}, delay: 8000 }],
+      ["call.membership", { room_id: WORLD, instance: "main", content: {}, delay: 9000 }],
       ["call.delayed", { delay_id: "d1", action: "restart" }],
     ]);
     expect((await request("PUT", `${room}/state/${CALL_MEMBER}/${encodeURIComponent(ME)}`, {})).status).toBe(403);
@@ -156,7 +161,7 @@ describe("relay homeserver", () => {
       ["PUT", "/_matrix/client/v3/profile/x/displayname"],
       ["POST", "/_matrix/client/v3/account/password"],
     ]) {
-      expect((await request(method, path, {})).status).toBe(403);
+      expect([403, 404]).toContain((await request(method, path, {})).status);
     }
     expect((await request("POST", "/_matrix/client/v3/createRoom", { is_direct: true })).status).toBe(403);
     expect(calls).toEqual([]);
@@ -194,6 +199,7 @@ describe("connectRelay", () => {
     parent = { postMessage: vi.fn() };
     win = {
       parent,
+      document: { readyState: "complete" },
       addEventListener: (_: string, listener: (event: unknown) => void) => listeners.push(listener),
       removeEventListener: () => (listeners = []),
     } as unknown as Window;
@@ -202,6 +208,8 @@ describe("connectRelay", () => {
 
   test("a host without one, like Element, is given up on", async () => {
     const connection = connectRelay(win);
+    expect(parent.postMessage).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(600);
     expect(parent.postMessage).toHaveBeenCalledWith({ api: RELAY_API, type: "hello", version: 1 }, "*");
     vi.advanceTimersByTime(3000);
     expect(await connection).toBeUndefined();
@@ -209,6 +217,7 @@ describe("connectRelay", () => {
 
   test("waits while the user is asked, and takes only the parent's answer", async () => {
     const connection = connectRelay(win);
+    vi.advanceTimersByTime(600);
     send({ api: RELAY_API, type: "asking" });
     vi.advanceTimersByTime(60_000);
     send({ api: RELAY_API, type: "connected" }, {}, [{}]);

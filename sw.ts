@@ -186,6 +186,12 @@ self.addEventListener("fetch", (event: FetchEvent) => {
     return;
   }
 
+  // Never kept: it isn't any one account's, and Haven's own caches have it.
+  if (request.url.startsWith(`${MEDIA_RELAY_BASE}/`)) {
+    event.respondWith(fetchMedia(request, clientId));
+    return;
+  }
+
   // Only handle mxc download request.
   if (MXC_DOWNLOAD_REGEX.test(request.url) === false) return;
 
