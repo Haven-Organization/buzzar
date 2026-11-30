@@ -172,7 +172,7 @@ export const itemsInUse = new Set<number>();
 /* ---------- Placing your own held Item ---------- */
 
 /** A node's world matrix from its and its ancestors' transforms as they are now (not the last computed one). */
-function currentWorldMatrix(node: RemoteNode) {
+export function currentWorldMatrix(node: RemoteNode) {
   const chain: RemoteNode[] = [];
   for (let n: RemoteNode | undefined = node; n; n = n.parent) chain.unshift(n);
   const world = new Matrix4();

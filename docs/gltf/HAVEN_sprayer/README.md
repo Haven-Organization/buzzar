@@ -24,7 +24,7 @@ While you hold a sprayer:
 
 Whoever holds a sprayer tells everyone else when it starts and stops spraying and when it's pumped. Every client draws the stream from the Item's nozzle and plays the sounds there. The tank itself is only kept by its holder.
 
-The stream is drawn as one unbroken jet: each drop draws a tube to the drop fired after it, and the newest one to the nozzle. Each drop falls under gravity, so the jet arcs; it thickens as it goes, sways a little within `spread`, and ends where it hits anything solid (players excepted). Where it hits a loose object (a ball, a crate), it pushes it with `force`: light things are swept along, heavy ones hardly move.
+The stream is drawn as one unbroken jet: a smooth tube (a cubic B-spline) along the drops, in the order they were fired, up to the nozzle. Each drop falls under gravity, so the jet arcs; it thickens as it goes, sways a little within `spread`, and ends where it hits anything solid (players excepted). Where it hits a loose object (a ball, a crate), it pushes it with `force`: light things are swept along, heavy ones hardly move.
 
 ## glTF Schema Updates
 

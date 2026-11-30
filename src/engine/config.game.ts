@@ -22,7 +22,7 @@ import {
 import { GameContext } from "./GameTypes";
 import { RendererModule } from "./renderer/renderer.game";
 import { SpawnablesModule } from "../plugins/spawnables/spawnables.game";
-import { SprayerModule, SprayerSystem } from "../plugins/sprayers/sprayer.game";
+import { SprayerModule, SprayerSystem, SprayStreamSystem } from "../plugins/sprayers/sprayer.game";
 import { HoldingModule, HoldingSystem } from "../plugins/interaction/holding.game";
 import {
   RecycleResourcesSystem,
@@ -170,6 +170,8 @@ export default defineConfig<GameContext>({
     AvatarSystem,
     AvatarPlaceholderSystem,
     AnimationSystem,
+    // Buzzar: the water, once held Items are placed (the hold pose does that in AnimationSystem).
+    SprayStreamSystem,
 
     UpdateMatrixWorldSystem,
 

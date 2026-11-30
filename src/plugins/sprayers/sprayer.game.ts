@@ -9,13 +9,13 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { mat3, mat4, quat, vec3 } from "gl-matrix";
 import { hasComponent } from "bitecs";
-import { CylinderGeometry } from "three";
+import { Quaternion, Vector3 } from "three";
 
 import { GameContext } from "../../engine/GameTypes";
 import { defineModule, getModule } from "../../engine/module/module.common";
 import { GLTFResource, loadGLTFAudioData } from "../../engine/gltf/gltf.game";
 import { addChild, findChild } from "../../engine/component/transform";
-import { offhandShift, itemsInUse } from "../../engine/avatar/holdPose";
+import { currentWorldMatrix, offhandShift, itemsInUse } from "../../engine/avatar/holdPose";
 import { createMesh } from "../../engine/mesh/mesh.game";
 import { playAudio, playOneShotAudio, stopAudio } from "../../engine/audio/audio.game";
 import { InputModule } from "../../engine/input/input.game";
@@ -43,15 +43,25 @@ import {
   RemoteAudioEmitter,
   RemoteAudioSource,
   RemoteMaterial,
-  RemoteMesh,
   RemoteNode,
+  RemoteSkin,
 } from "../../engine/resource/RemoteResources";
 import { getRemoteResource } from "../../engine/resource/resource.game";
 import { AudioEmitterType, MaterialAlphaMode, MaterialType } from "../../engine/resource/schema";
-import { getRotationNoAlloc } from "../../engine/utils/getRotationNoAlloc";
 import { GrabComponent } from "../interaction/interaction.game";
 import { usableItems } from "../interaction/usable";
 import { fullTank, pumpStrokeAt, readSprayer, SprayerSpec, stepTank, TankState } from "./sprayer.common";
+import {
+  createStream,
+  endBurst,
+  fire,
+  isFlowing,
+  shapeStream,
+  Slot,
+  slotsFor,
+  streamGeometry,
+  WaterStream,
+} from "./waterStream";
 
 /** How long a drop lives at most (seconds). */
 const DROP_LIFE = 1.6;
@@ -59,18 +69,9 @@ const GRAVITY = 9.81;
 /** Air slows drops a little (per second). */
 const DRAG = 0.15;
 
-interface Drop {
-  /** Draws the stretch of stream from this drop to the one fired after it (or the nozzle). */
-  node: RemoteNode;
+interface NozzlePose {
   position: vec3;
-  velocity: vec3;
-  life: number;
-  active: boolean;
-  /** Changes each time the drop is fired, so a link to a drop that has since been reused is noticed. */
-  serial: number;
-  /** The drop fired just after this one in the same burst, which the stream joins up to. */
-  newer?: Drop;
-  newerSerial: number;
+  rotation: quat;
 }
 
 interface Sprayer {
@@ -95,15 +96,17 @@ interface Sprayer {
   loopAt: number;
   loopOn: boolean;
   carry: number;
-  mesh: RemoteMesh;
-  drops: Drop[];
+  material: RemoteMaterial;
+  /** The water in flight, and what draws it (made when it first sprays). */
+  stream: WaterStream;
+  tube?: { node: RemoteNode; bones: RemoteNode[] };
+  /** Where the nozzle was last tick, while it's spraying. */
+  lastNozzle?: NozzlePose;
   /** Seconds left of the pump stroke in progress (ours: the tank's; others': from when they said they pumped). */
   strokeLeft: number;
   /** The part of the model that moves with the pump (pumpStroke.node), and where it rests. */
   pumpNode?: RemoteNode;
   pumpRest: vec3;
-  /** The newest drop of the current burst; the stream runs from it to the nozzle. */
-  newest?: Drop;
   /** The nozzle's slow wander (radians about x and y), so neighbouring drops fly almost the same way. */
   wobble: [number, number];
   wobbleTarget: [number, number];
@@ -204,12 +207,7 @@ export function attachSprayer(ctx: GameContext, node: RemoteNode, resource: GLTF
     metallicFactor: 0,
     roughnessFactor: 0.05,
   });
-  // A unit length of tube along +z: each drop's node stretches it to reach the next drop.
-  const tube = new CylinderGeometry(spec.dropSize / 2, spec.dropSize / 2, 1, 10, 1, true);
-  tube.rotateX(Math.PI / 2).translate(0, 0, 0.5);
-  const mesh = createMesh(ctx, tube, material);
-  tube.dispose();
-  mesh.addRef();
+  material.addRef();
 
   const pumpName = spec.pumpStroke.node;
   const pumpNode = pumpName ? findChild(node, (n) => n.name === pumpName) : undefined;
@@ -226,8 +224,8 @@ export function attachSprayer(ctx: GameContext, node: RemoteNode, resource: GLTF
     loopAt: 0,
     loopOn: false,
     carry: 0,
-    mesh,
-    drops: [],
+    material,
+    stream: createStream(slotsFor(spec.rate, DROP_LIFE)),
     wobble: [0, 0],
     wobbleTarget: [0, 0],
     strokeLeft: 0,
@@ -238,67 +236,61 @@ export function attachSprayer(ctx: GameContext, node: RemoteNode, resource: GLTF
 }
 
 function disposeSprayer(ctx: GameContext, eid: number, sprayer: Sprayer) {
-  for (const drop of sprayer.drops) removeObjectFromWorld(ctx, drop.node);
-  sprayer.drops.length = 0;
-  sprayer.mesh.removeRef();
+  if (sprayer.tube) removeObjectFromWorld(ctx, sprayer.tube.node);
+  sprayer.tube = undefined;
+  sprayer.material.removeRef();
   usableItems.delete(eid);
   offhandShift.delete(eid);
   itemsInUse.delete(eid);
   getModule(ctx, SprayerModule).sprayers.delete(eid);
 }
 
-const _nozzleWorld = vec3.create();
 const _rotation = quat.create();
 const _direction = vec3.create();
+const _position = vec3.create();
+const _velocity = vec3.create();
+const _across = vec3.create();
 const _jitter = quat.create();
 const _ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
 /** Drops stop at anything solid except players: the stream leaves the nozzle inside its holder's own capsule. */
 const isSolid = (collider: RAPIER.Collider) =>
   !collider.isSensor() && ((collider.collisionGroups() >>> 16) & CollisionGroup.Player) === 0;
 
-let dropSerial = 0;
+/** Where the nozzle is this tick: its worldMatrix is last tick's, and the stream trailed behind the nozzle. */
+function nozzlePose(sprayer: Sprayer): NozzlePose {
+  const p = new Vector3();
+  const r = new Quaternion();
+  currentWorldMatrix(sprayer.nozzle).decompose(p, r, new Vector3());
+  return { position: vec3.fromValues(p.x, p.y, p.z), rotation: quat.fromValues(r.x, r.y, r.z, r.w) };
+}
 
-/** Fires a drop that left the nozzle `ago` seconds before now (drops in one frame are spaced out in time). */
-function emitDrop(ctx: GameContext, sprayer: Sprayer, ago: number) {
-  let drop = sprayer.drops.find((d) => !d.active);
-  if (!drop) {
-    if (sprayer.drops.length >= Math.ceil(sprayer.spec.rate * DROP_LIFE) + 4) return;
-    const node = new RemoteNode(ctx.resourceManager, { name: "Water Stream", mesh: sprayer.mesh });
-    addObjectToWorld(ctx, node);
-    drop = {
-      node,
-      position: vec3.create(),
-      velocity: vec3.create(),
-      life: 0,
-      active: false,
-      serial: 0,
-      newerSerial: 0,
-    };
-    sprayer.drops.push(drop);
-  }
-  const { spec, node, nozzle } = sprayer;
-  mat4.getTranslation(_nozzleWorld, nozzle.worldMatrix);
-  getRotationNoAlloc(_rotation, node.worldMatrix);
-  vec3.transformQuat(_direction, spec.direction, _rotation);
-  quat.fromEuler(_jitter, (sprayer.wobble[0] * 180) / Math.PI, (sprayer.wobble[1] * 180) / Math.PI, 0);
-  vec3.transformQuat(_direction, _direction, _jitter);
-  vec3.scale(drop.velocity, _direction, spec.speed);
-  vec3.scaleAndAdd(drop.position, _nozzleWorld, drop.velocity, ago);
-  drop.life = DROP_LIFE - ago;
-  drop.active = true;
-  drop.serial = ++dropSerial;
-  drop.newer = undefined;
-  drop.node.visible = true;
-  // A reused drop jumps from wherever it last landed to the nozzle. Without this the renderer slid it there over a
-  // few frames (it smooths every node towards its new place), drawing a stray tube near the nozzle now and then.
-  drop.node.skipLerp = 10;
-  // The previous drop of this burst now joins up to this one instead of the nozzle.
-  const previous = sprayer.newest;
-  if (previous && previous.active) {
-    previous.newer = drop;
-    previous.newerSerial = drop.serial;
-  }
-  sprayer.newest = drop;
+/** Makes the tube that draws the stream: its bones are nodes in the world, one for each of the stream's slots. */
+function createTube(ctx: GameContext, sprayer: Sprayer) {
+  const { spec, stream, material } = sprayer;
+  const geometry = streamGeometry(stream.slots.length, spec.dropSize / 2);
+  const mesh = createMesh(ctx, geometry, material);
+  geometry.dispose();
+  const node = new RemoteNode(ctx.resourceManager, { name: "Water Stream" });
+  const bones = stream.slots.map(() => {
+    const bone = new RemoteNode(ctx.resourceManager, { name: "Water Stream Bone" });
+    addChild(node, bone);
+    return bone;
+  });
+  node.skin = new RemoteSkin(ctx.resourceManager, { name: "Water Stream", joints: bones });
+  node.mesh = mesh;
+  addObjectToWorld(ctx, node);
+  return { node, bones };
+}
+
+/** The way the nozzle at `rotation` points, with its wander, and an axis across it (for the tube). */
+function aimNozzle(sprayer: Sprayer, rotation: quat, direction: vec3, across: vec3) {
+  const { spec, wobble } = sprayer;
+  quat.fromEuler(_jitter, (wobble[0] * 180) / Math.PI, (wobble[1] * 180) / Math.PI, 0);
+  quat.multiply(_jitter, _jitter, rotation);
+  vec3.transformQuat(direction, spec.direction, _jitter);
+  // The Item's own x axis, or its y when the nozzle points along x.
+  vec3.set(across, Math.abs(spec.direction[0]) < 0.9 ? 1 : 0, Math.abs(spec.direction[0]) < 0.9 ? 0 : 1, 0);
+  vec3.transformQuat(across, across, rotation);
 }
 
 /** The nozzle wanders smoothly within `spread` degrees, so the jet sways a little instead of scattering. */
@@ -314,66 +306,96 @@ function updateWobble(sprayer: Sprayer, dt: number) {
   wobble[1] += (wobbleTarget[1] - wobble[1]) * k;
 }
 
-const FORWARD = vec3.fromValues(0, 0, 1);
-const _gap = vec3.create();
-
-/**
- * Each drop draws a tube from itself to the drop fired after it, and the newest drop of a burst to the nozzle, so the
- * stream is one unbroken jet. It thickens as it goes (the jet spreads); a drop whose neighbour is gone (it hit
- * something, or the burst ended) is a short blob.
- */
-function shapeDrop(sprayer: Sprayer, drop: Drop) {
-  const age = 1 - drop.life / DROP_LIFE;
-  const width = 1 + 1.5 * age;
-  let target: vec3 | undefined;
-  if (drop.newer && drop.newer.active && drop.newer.serial === drop.newerSerial) target = drop.newer.position;
-  else if (drop === sprayer.newest && sprayer.spraying)
-    target = mat4.getTranslation(_nozzleWorld, sprayer.nozzle.worldMatrix);
-  let length: number;
-  if (target) {
-    vec3.subtract(_gap, target, drop.position);
-    length = vec3.length(_gap);
-  } else {
-    // Alone: a short blob pointing back along its flight.
-    vec3.negate(_gap, drop.velocity);
-    length = sprayer.spec.dropSize * width * 1.5;
+/** Flies a drop for `dt` seconds; it lands if it hits something or its time is up. */
+function flyDrop(ctx: GameContext, sprayer: Sprayer, drop: Slot, dt: number) {
+  drop.life -= dt;
+  const p = drop.position;
+  const v = drop.velocity;
+  v[1] -= GRAVITY * dt;
+  vec3.scale(v, v, 1 - DRAG * dt);
+  const step = vec3.length(v) * dt;
+  if (step > 1e-5) {
+    const { physicsWorld } = getModule(ctx, PhysicsModule);
+    const speed = step / dt;
+    _ray.origin = { x: p[0], y: p[1], z: p[2] };
+    _ray.dir = { x: v[0] / speed, y: v[1] / speed, z: v[2] / speed };
+    const body = sprayer.node.physicsBody?.body;
+    const found = physicsWorld.castRay(_ray, step, true, undefined, undefined, undefined, body, isSolid);
+    if (found) {
+      // Caps are only there to close off the stream's ends.
+      if (!drop.cap) pushWithDrop(ctx, sprayer, found, v);
+      vec3.scaleAndAdd(p, p, v, found.toi / speed);
+      drop.state = "landed";
+      return;
+    }
   }
-  const n = vec3.length(_gap);
-  if (n > 1e-6) quat.rotationTo(drop.node.quaternion, FORWARD, vec3.scale(_gap, _gap, 1 / n));
-  vec3.copy(drop.node.position, drop.position);
-  vec3.set(drop.node.scale, width, width, Math.max(1e-4, length));
+  vec3.scaleAndAdd(p, p, v, dt);
+  if (drop.life <= 0) drop.state = "landed";
 }
 
-function updateDrops(ctx: GameContext, sprayer: Sprayer, dt: number) {
-  const { physicsWorld } = getModule(ctx, PhysicsModule);
-  const body = sprayer.node.physicsBody?.body;
-  for (const drop of sprayer.drops) {
-    if (!drop.active) continue;
-    drop.life -= dt;
-    const p = drop.position;
-    const v = drop.velocity;
-    v[1] -= GRAVITY * dt;
-    vec3.scale(v, v, 1 - DRAG * dt);
-    const step = vec3.length(v) * dt;
-    let hit = false;
-    if (step > 1e-5) {
-      _ray.origin = { x: p[0], y: p[1], z: p[2] };
-      _ray.dir = { x: v[0] / (step / dt), y: v[1] / (step / dt), z: v[2] / (step / dt) };
-      const found = physicsWorld.castRay(_ray, step, true, undefined, undefined, undefined, body, isSolid);
-      hit = !!found;
-      if (found) pushWithDrop(ctx, sprayer, found, v);
-    }
-    if (hit || drop.life <= 0) {
-      drop.active = false;
-      drop.node.visible = false;
+/** Fires this tick's drops, from wherever the nozzle was as each one left it. */
+function fireDrops(ctx: GameContext, sprayer: Sprayer, pose: NozzlePose, dt: number) {
+  const { spec, stream } = sprayer;
+  const last = sprayer.lastNozzle ?? pose;
+  sprayer.carry += spec.rate * dt;
+  while (sprayer.carry >= 1) {
+    sprayer.carry -= 1;
+    // `carry` drops' worth of time has passed since this one should have left the nozzle.
+    const ago = Math.min(dt, sprayer.carry / spec.rate);
+    const t = dt > 0 ? 1 - ago / dt : 1;
+    vec3.lerp(_position, last.position, pose.position, t);
+    quat.slerp(_rotation, last.rotation, pose.rotation, t);
+    aimNozzle(sprayer, _rotation, _direction, _across);
+    vec3.scale(_velocity, _direction, spec.speed);
+    const fired = fire(stream, _position, _velocity, _across, DROP_LIFE);
+    if (ago > 0) for (const drop of fired) flyDrop(ctx, sprayer, drop, ago);
+  }
+}
+
+/**
+ * Moves the water on and draws it. Runs once held Items are where they'll be drawn this tick (after AnimationSystem),
+ * so the stream starts at the nozzle however fast it's moving.
+ */
+export function SprayStreamSystem(ctx: GameContext) {
+  const { sprayers } = getModule(ctx, SprayerModule);
+  const dt = ctx.dt;
+  for (const [eid, sprayer] of sprayers) {
+    const { stream, spec } = sprayer;
+    if (!getRemoteResource<RemoteNode>(ctx, eid)) continue;
+    if (!sprayer.spraying && !isFlowing(stream)) {
+      if (sprayer.tube) sprayer.tube.node.visible = false;
+      sprayer.lastNozzle = undefined;
       continue;
     }
-    p[0] += v[0] * dt;
-    p[1] += v[1] * dt;
-    p[2] += v[2] * dt;
+    const starting = !sprayer.tube?.node.visible;
+    const tube = (sprayer.tube ??= createTube(ctx, sprayer));
+    const pose = nozzlePose(sprayer);
+
+    for (const drop of stream.slots) if (drop.state === "live") flyDrop(ctx, sprayer, drop, dt);
+    if (sprayer.spraying) {
+      updateWobble(sprayer, dt);
+      fireDrops(ctx, sprayer, pose, dt);
+    }
+    aimNozzle(sprayer, pose.rotation, _direction, _across);
+    if (!sprayer.spraying) {
+      sprayer.carry = 0;
+      vec3.scale(_velocity, _direction, spec.speed);
+      endBurst(stream, pose.position, _velocity, _across, DROP_LIFE);
+    }
+    sprayer.lastNozzle = sprayer.spraying ? pose : undefined;
+
+    shapeStream(stream, pose.position, _direction, _across, DROP_LIFE, (2 * spec.speed) / spec.rate + 0.1);
+    for (let i = 0; i < tube.bones.length; i++) {
+      const { position, rotation, width } = stream.slots[i];
+      const bone = tube.bones[i];
+      vec3.copy(bone.position, position);
+      quat.copy(bone.quaternion, rotation);
+      vec3.set(bone.scale, width, width, width);
+      // It may have been anywhere when it last sprayed: don't slide the idle bones from there.
+      if (starting) bone.skipLerp = 2;
+    }
+    tube.node.visible = true;
   }
-  // Shape after everything has moved, so each tube meets its neighbour where it is now.
-  for (const drop of sprayer.drops) if (drop.active) shapeDrop(sprayer, drop);
 }
 
 const _impulse = new RAPIER.Vector3(0, 0, 0);
@@ -506,20 +528,5 @@ export function SprayerSystem(ctx: GameContext) {
     updateSpraySound(ctx, sprayer);
     if (sprayer.spraying) itemsInUse.add(eid);
     else itemsInUse.delete(eid);
-
-    if (sprayer.spraying) {
-      updateWobble(sprayer, dt);
-      const { rate } = sprayer.spec;
-      sprayer.carry += rate * dt;
-      while (sprayer.carry >= 1) {
-        sprayer.carry -= 1;
-        // `carry` drops' worth of time has passed since this one should have left the nozzle.
-        emitDrop(ctx, sprayer, sprayer.carry / rate);
-      }
-    } else {
-      sprayer.carry = 0;
-      sprayer.newest = undefined;
-    }
-    updateDrops(ctx, sprayer, dt);
   }
 }

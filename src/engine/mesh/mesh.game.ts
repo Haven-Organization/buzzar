@@ -29,16 +29,30 @@ export const createMesh = (
   const normArr = geometry.attributes.normal.array as Float32Array;
   const uvArr = geometry.attributes.uv.array as Float32Array;
 
-  const data = new SharedArrayBuffer(indicesArr.byteLength + posArr.byteLength + normArr.byteLength + uvArr.byteLength);
+  // Buzzar: a skinned mesh's bones (as many as four per vertex) and their weights.
+  const jointsArr = geometry.attributes.skinIndex?.array as Uint16Array | undefined;
+  const weightsArr = geometry.attributes.skinWeight?.array as Float32Array | undefined;
+  const skinned = jointsArr && weightsArr ? { joints: jointsArr, weights: weightsArr } : undefined;
+
+  // Uint16 indices first: floats after them must start on a multiple of 4.
+  const indicesLength = Math.ceil(indicesArr.byteLength / 4) * 4;
+  const data = new SharedArrayBuffer(
+    indicesLength +
+      posArr.byteLength +
+      normArr.byteLength +
+      uvArr.byteLength +
+      (skinned ? skinned.joints.byteLength + skinned.weights.byteLength : 0)
+  );
 
   const indices = new Uint16Array(data, 0, indicesArr.length);
   indices.set(indicesArr);
-  const position = new Float32Array(data, indices.byteLength, posArr.length);
+  const position = new Float32Array(data, indicesLength, posArr.length);
   position.set(posArr);
   const normal = new Float32Array(data, position.byteOffset + position.byteLength, normArr.length);
   normal.set(normArr);
   const uv = new Float32Array(data, normal.byteOffset + normal.byteLength, uvArr.length);
   uv.set(uvArr);
+  let end = uv.byteOffset + uv.byteLength;
 
   const bufferView = new RemoteBufferView(resourceManager, {
     buffer: new RemoteBuffer(resourceManager, {
@@ -46,6 +60,29 @@ export const createMesh = (
     }),
     byteLength: data.byteLength,
   });
+
+  const skinAttributes: { [key: number]: RemoteAccessor } = {};
+  if (skinned) {
+    const weights = new Float32Array(data, end, skinned.weights.length);
+    weights.set(skinned.weights);
+    end += weights.byteLength;
+    const joints = new Uint16Array(data, end, skinned.joints.length);
+    joints.set(skinned.joints);
+    skinAttributes[MeshPrimitiveAttributeIndex.JOINTS_0] = new RemoteAccessor(resourceManager, {
+      type: AccessorType.VEC4,
+      componentType: AccessorComponentType.Uint16,
+      bufferView,
+      byteOffset: joints.byteOffset,
+      count: joints.length / 4,
+    });
+    skinAttributes[MeshPrimitiveAttributeIndex.WEIGHTS_0] = new RemoteAccessor(resourceManager, {
+      type: AccessorType.VEC4,
+      componentType: AccessorComponentType.Float32,
+      bufferView,
+      byteOffset: weights.byteOffset,
+      count: weights.length / 4,
+    });
+  }
 
   const remoteMesh = new RemoteMesh(resourceManager, {
     primitives: [
@@ -57,6 +94,7 @@ export const createMesh = (
           count: indices.length,
         }),
         attributes: {
+          ...skinAttributes,
           [MeshPrimitiveAttributeIndex.POSITION]: new RemoteAccessor(resourceManager, {
             type: AccessorType.VEC3,
             componentType: AccessorComponentType.Float32,
