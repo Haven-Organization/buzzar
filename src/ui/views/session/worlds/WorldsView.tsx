@@ -63,6 +63,7 @@ import { developerModeAtom } from "../../../state/developerMode";
 import PlanetIC from "../../../../../res/ic/planet.svg";
 import AddIC from "../../../../../res/ic/add.svg";
 import ChevronBottomIC from "../../../../../res/ic/chevron-bottom.svg";
+import { activeRelay } from "../../../../matrix";
 import "./WorldsView.css";
 import { confirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { useJoinedMemberCount } from "../../../hooks/useJoinedMemberCount";
@@ -298,14 +299,17 @@ function YourWorldTile({ room, groupCalls, isHere }: { room: Room; groupCalls: G
         }
         menu={
           <>
-            <DropdownMenuItem
-              onSelect={() => {
-                setSidebarTab(SidebarTab.Chat);
-                setActiveChat({ type: "OPEN", roomId: room.id });
-              }}
-            >
-              Chat
-            </DropdownMenuItem>
+            {/* Buzzar: on Haven's world relay, only the chat of the world you're in. */}
+            {(isHere || !activeRelay()) && (
+              <DropdownMenuItem
+                onSelect={() => {
+                  setSidebarTab(SidebarTab.Chat);
+                  setActiveChat({ type: "OPEN", roomId: room.id });
+                }}
+              >
+                Chat
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={() => setInstancesOpen(true)}>Instances</DropdownMenuItem>
             <DropdownMenuItem onSelect={invite.openDialog}>Invite</DropdownMenuItem>
             {!isHome && <DropdownMenuItem onSelect={setHome.openDialog}>Set as Home World</DropdownMenuItem>}

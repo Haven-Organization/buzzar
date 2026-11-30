@@ -7,6 +7,7 @@ import { Session } from "../../../../matrix";
 import { Text } from "../../../atoms/text/Text";
 import { useMatrix } from "../../../hooks/useMatrix";
 import { useResumePlay } from "../../../hooks/useResumePlay";
+import { activeRelay } from "../../../../matrix";
 import "./StatusBar.css";
 import { useWorldPath } from "../../../hooks/useWorld";
 import { worldChatVisibilityAtom } from "../../../state/worldChatVisibility";
@@ -138,7 +139,8 @@ export function StatusBar() {
         )}
       </div>
       <div className="StatusBar__right grow basis-0 flex justify-end gap-xxs">
-        {knownWorldId && <NotificationButton onClick={openNotifications} />}
+        {/* Buzzar: there are no notifications here on Haven's world relay; Haven has them. */}
+        {knownWorldId && !activeRelay() && <NotificationButton onClick={openNotifications} />}
       </div>
     </div>
   );
