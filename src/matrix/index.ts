@@ -12,6 +12,7 @@ export * from "./livekitCall";
 export * from "./livekitService";
 export * from "./client";
 export * from "./relay";
+export * from "./soloCall";
 export * from "./oidc";
 export * from "./crypto";
 export * from "./syncSettings";

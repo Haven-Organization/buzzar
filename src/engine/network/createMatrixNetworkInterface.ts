@@ -10,6 +10,8 @@ import {
   decideCallMethod,
   getCallMethodChooser,
   activeRelay,
+  SoloCall,
+  soloNotice,
   LiveKitCall,
   GroupCall,
   LocalMedia,
@@ -38,6 +40,8 @@ import { liveKitMembershipKey, liveKitMembershipKeyPrefix } from "../../ui/utils
 import { confirmDialog } from "../../ui/views/components/confirm-dialog/ConfirmDialog";
 
 export interface MatrixNetworkInterface {
+  /** Something to tell the player on entering. */
+  notice?: string;
   dispose: () => void;
 }
 
@@ -125,6 +129,9 @@ export class CallChoiceCancelled extends Error {
   }
 }
 
+/** There's no call a session on Haven's world relay could join: the world is entered alone (soloCall.ts). */
+class NoRelayedCall extends Error {}
+
 /**
  * Buzzar: the world call to join. New calls use the world's recommended method (or the developer override); if a call
  * of another method is already open, the player is asked which one to join (callMethod.ts).
@@ -161,9 +168,7 @@ async function chooseWorldCall(session: Session, world: Room, requestedInstance?
     const { id } = pickInstance(others, cap, requestedInstance);
     return session.callHandler.liveKitCall(world.id, id);
   }
-  if (activeRelay()) {
-    throw new Error("This world's call is peer-to-peer, which needs you to sign in to Buzzar. Open Buzzar in a tab.");
-  }
+  if (activeRelay()) throw new NoRelayedCall("This world's call is peer-to-peer, which needs you to sign in to Buzzar");
   // Buzzar (Third Room #126): a peer-to-peer call holds MESH_CALL_CAP players.
   if (!meshCallHasRoom(open.mesh.length)) throw new MeshCallFull();
   return (
@@ -189,22 +194,31 @@ export async function createMatrixNetworkInterface(
   // Buzzar: in Haven without a sign-in, chat and the call are for the world we say we're in (relay.ts).
   await activeRelay()?.enterWorld(world.id);
 
-  let groupCall = await chooseWorldCall(session, world, requestedInstance);
+  let notice: string | undefined;
+  let groupCall: GroupCall;
+  try {
+    groupCall = await chooseWorldCall(session, world, requestedInstance);
+  } catch (error) {
+    if (!(error instanceof NoRelayedCall)) throw error;
+    groupCall = new SoloCall(world.id);
+    notice = soloNotice(error.message);
+  }
 
   let stream;
-  try {
-    // Buzzar: use the microphone chosen in settings.
-    stream = await platform.mediaDevices.getMediaTracks(microphoneConstraint() as true | MediaDeviceInfo, false);
-  } catch (err) {
-    // Buzzar: the chosen mic may be unplugged or have a new ID (e.g. after a reboot): try the default one.
-    console.warn("Couldn't open the chosen microphone; trying the default one.", err);
+  if (!(groupCall instanceof SoloCall))
     try {
-      stream = await platform.mediaDevices.getMediaTracks(true, false);
-    } catch (fallbackErr) {
-      // No microphone at all: join with the data channel only (others still see and hear the world, not you).
-      console.warn("No microphone available; joining without one.", fallbackErr);
+      // Buzzar: use the microphone chosen in settings.
+      stream = await platform.mediaDevices.getMediaTracks(microphoneConstraint() as true | MediaDeviceInfo, false);
+    } catch (err) {
+      // Buzzar: the chosen mic may be unplugged or have a new ID (e.g. after a reboot): try the default one.
+      console.warn("Couldn't open the chosen microphone; trying the default one.", err);
+      try {
+        stream = await platform.mediaDevices.getMediaTracks(true, false);
+      } catch (fallbackErr) {
+        // No microphone at all: join with the data channel only (others still see and hear the world, not you).
+        console.warn("No microphone available; joining without one.", fallbackErr);
+      }
     }
-  }
   const localMedia = stream
     ? new LocalMedia().withUserMedia(stream).withDataChannel({})
     : new LocalMedia().withDataChannel({});
@@ -218,21 +232,26 @@ export async function createMatrixNetworkInterface(
     console.error("Couldn't join the LiveKit call", error);
     await groupCall.leave().catch(() => undefined);
     const reason = error instanceof Error ? error.message : String(error);
-    // Peer-to-peer calls need a sign-in of our own.
-    if (activeRelay()) throw error;
-    const fallback = await confirmDialog({
-      title: "Couldn't Connect to the LiveKit Call",
-      message:
-        `${reason}\n\nYou can join a peer-to-peer call instead, but players in the LiveKit call won't see or hear ` +
-        "you, and you won't see or hear them.",
-      confirmLabel: "Join Peer-to-Peer Instead",
-      cancelLabel: "Back to Menu",
-    });
-    if (!fallback) throw new CallChoiceCancelled();
-    groupCall =
-      (await session.callHandler.getCallForRoom(world.id)) ??
-      (await session.callHandler.createCall(world.id, "m.voice", "World Call", CallIntent.Room));
-    await groupCall.join(localMedia);
+    if (activeRelay()) {
+      // Peer-to-peer calls need a sign-in of our own: in on our own instead.
+      groupCall = new SoloCall(world.id);
+      await groupCall.join(localMedia);
+      notice = soloNotice(reason);
+    } else {
+      const fallback = await confirmDialog({
+        title: "Couldn't Connect to the LiveKit Call",
+        message:
+          `${reason}\n\nYou can join a peer-to-peer call instead, but players in the LiveKit call won't see or hear ` +
+          "you, and you won't see or hear them.",
+        confirmLabel: "Join Peer-to-Peer Instead",
+        cancelLabel: "Back to Menu",
+      });
+      if (!fallback) throw new CallChoiceCancelled();
+      groupCall =
+        (await session.callHandler.getCallForRoom(world.id)) ??
+        (await session.callHandler.createCall(world.id, "m.voice", "World Call", CallIntent.Room));
+      await groupCall.join(localMedia);
+    }
   }
   // Buzzar: this device may still be listed in the world's call of the other kind (an app closed without leaving,
   // before switching kinds): drop that, or others are offered a call with a ghost of us in it.
@@ -476,6 +495,7 @@ export async function createMatrixNetworkInterface(
   window.addEventListener("pagehide", leaveOnPageHide);
 
   return {
+    notice,
     dispose: () => {
       window.removeEventListener("pagehide", leaveOnPageHide);
       heldBack.dispose();
