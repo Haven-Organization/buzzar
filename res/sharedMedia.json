@@ -20,10 +20,11 @@
     "size": 66738
   },
   "/gltf/items/water-gun.glb": {
-    "mxc": "mxc://matrix.org/QOkbKSYmjgMtVPPfTzUsfARW",
-    "sha256": "654cc7d07efbe66be86d1c41a9912e67c6f8317b00dd900e633f4082336def99",
+    "mxc": "mxc://matrix.org/ttQaFheLCSHHtkFKBSfIEemi",
+    "sha256": "a1cd064ba873431b0a5c78e9b976cb66ba15ca677c82db644f518f8566d73b37",
     "size": 3093152,
     "previous": [
+      "mxc://matrix.org/QOkbKSYmjgMtVPPfTzUsfARW",
       "mxc://matrix.org/EFFhgMAaQTKCIjoSXAcRwgSI"
     ]
   },
