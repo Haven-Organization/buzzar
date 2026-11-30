@@ -32,6 +32,8 @@ export enum ThirdRoomMessageType {
   SetCustomItems = "set-custom-items",
   /** Buzzar: you just picked up (or spawned into your hold) an Item that lists its controls. */
   ItemEquipped = "item-equipped",
+  /** Buzzar: whether you're holding an Item that does something while held, when that changes. */
+  HeldUsable = "held-usable",
 }
 
 /**
@@ -206,6 +208,12 @@ export interface ObjectCapReachedMessage {
 export interface SetObjectCapMessage {
   type: ThirdRoomMessageType.SetObjectCap;
   value: number;
+}
+
+/** Buzzar: game → main (see plugins/interaction/usable.ts). */
+export interface HeldUsableMessage {
+  type: ThirdRoomMessageType.HeldUsable;
+  held: boolean;
 }
 
 /** Buzzar: game → main: an Item's name and controls (HAVEN_metadata controls), shown for a few seconds. */

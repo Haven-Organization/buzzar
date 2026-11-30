@@ -59,7 +59,7 @@ import {
   RendererModule,
 } from "../../engine/renderer/renderer.game";
 import { getCamera } from "../../engine/player/getCamera";
-import { ThirdRoomMessageType } from "../thirdroom/thirdroom.common";
+import { HeldUsableMessage, ThirdRoomMessageType } from "../thirdroom/thirdroom.common";
 import { ThirdRoomModule, ThirdRoomModuleState } from "../thirdroom/thirdroom.game";
 import { clamp } from "../../engine/common/math";
 import { forgetUpright, isUpright, levelRotation, tiltOf, uprightEntities } from "../../engine/physics/upright";
@@ -523,6 +523,9 @@ export function ResetInteractablesSystem(ctx: GameContext) {
   }
 }
 
+/** What the UI was last told of `usableItems` and what we hold. */
+let heldUsableSent = false;
+
 export function InteractionSystem(ctx: GameContext) {
   const thirdroom = getModule(ctx, ThirdRoomModule);
   const network = getModule(ctx, NetworkModule);
@@ -542,6 +545,12 @@ export function InteractionSystem(ctx: GameContext) {
 
   const eid = ourPlayerQuery(ctx.world)[0];
   const heldEid = eid && hasComponent(ctx.world, GrabComponent, eid) ? GrabComponent.grabbedEntity[eid] : 0;
+  // Buzzar: the touch controls' buttons depend on it.
+  const holdsUsable = !!heldEid && usableItems.has(heldEid);
+  if (holdsUsable !== heldUsableSent) {
+    heldUsableSent = holdsUsable;
+    ctx.sendMessage<HeldUsableMessage>(Thread.Main, { type: ThirdRoomMessageType.HeldUsable, held: holdsUsable });
+  }
   heldBodyToSkip = heldEid ? getRemoteResource<RemoteNode>(ctx, heldEid)?.physicsBody?.body : undefined;
 
   if (eid) {

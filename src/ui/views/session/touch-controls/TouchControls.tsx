@@ -4,7 +4,8 @@
  * - The joystick in the lower left moves you. Pushing it all the way runs, like a controller's stick.
  * - Dragging anywhere else on the world (not on a button or the joystick) turns the view. A flick keeps it turning
  *   for a moment after the finger lifts, slowing to a stop; touching the world again stops it.
- * - The buttons on the right jump, crouch, grab or use, and throw. Straightening what you hold and flying are in the
+ * - The buttons on the right jump, crouch, grab or use, and throw. Holding an Item that does something of its own (a
+ *   water gun), Use and Throw (then Pump) work it, and another button puts it down. Straightening what you hold and flying are in the
  *   HUD's More panel (TouchHudMenu).
  *
  * Touches on the world never become mouse clicks, so looking around doesn't grab items. The menu, chat, people and
@@ -12,6 +13,7 @@
  */
 import { PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import classNames from "classnames";
+import { useAtomValue } from "jotai";
 
 import { PadButton } from "../../../../engine/input/gamepad.common";
 import {
@@ -20,6 +22,7 @@ import {
   touchControlsEnabled,
   virtualPad,
 } from "../../../../engine/input/touchControls";
+import { heldUsableAtom } from "../../../state/heldUsable";
 import "./TouchControls.css";
 
 /** Joystick radius (CSS px): pushing this far is full tilt. */
@@ -45,8 +48,13 @@ export function useTouchControlsEnabled(): boolean {
 const BUTTONS: { button: number; label: string; className: string }[] = [
   { button: PadButton.A, label: "Jump", className: "TouchControls__button--jump" },
   { button: PadButton.L3, label: "Crouch", className: "TouchControls__button--crouch" },
-  { button: PadButton.RB, label: "Use", className: "TouchControls__button--use" },
+  // Like a controller's trigger: grabs, lets go, and uses an Item that does something while held.
+  { button: PadButton.RT, label: "Use", className: "TouchControls__button--use" },
   { button: PadButton.X, label: "Throw", className: "TouchControls__button--throw" },
+];
+const USABLE_BUTTONS = [
+  ...BUTTONS.map((b) => (b.button === PadButton.X ? { ...b, label: "Pump" } : b)),
+  { button: PadButton.RB, label: "Put Down", className: "TouchControls__button--drop" },
 ];
 
 function TouchButton({ button, label, className }: { button: number; label: string; className: string }) {
@@ -206,11 +214,13 @@ export function TouchControls({ canvas }: { canvas: HTMLCanvasElement }) {
     };
   }, [canvas]);
 
+  const heldUsable = useAtomValue(heldUsableAtom);
+
   return (
     <div className="TouchControls">
       <TouchStick />
       <div className="TouchControls__buttons">
-        {BUTTONS.map((b) => (
+        {(heldUsable ? USABLE_BUTTONS : BUTTONS).map((b) => (
           <TouchButton key={b.button} {...b} />
         ))}
       </div>

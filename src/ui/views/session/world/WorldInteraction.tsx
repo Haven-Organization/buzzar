@@ -1,5 +1,5 @@
 import { useSetAtom } from "jotai";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
 import { Room, Session } from "../../../../matrix";
 import { InteractableType } from "../../../../engine/resource/schema";
@@ -14,7 +14,9 @@ import { EquipCard, useEquippedItem } from "../entity-tooltip/EquipCard";
 import { EntityTooltip } from "../entity-tooltip/EntityTooltip";
 import { useOpenOverlayWindow } from "../../../hooks/useOpenOverlayWindow";
 import { OverlayWindow } from "../../../state/overlayWindow";
-import { getModule } from "../../../../engine/module/module.common";
+import { getModule, registerMessageHandler } from "../../../../engine/module/module.common";
+import { HeldUsableMessage, ThirdRoomMessageType } from "../../../../plugins/thirdroom/thirdroom.common";
+import { heldUsableAtom } from "../../../state/heldUsable";
 import { PlayerModule } from "../../../../engine/player/Player.main";
 import { Reticle } from "../reticle/Reticle";
 import { useWorldNavigator } from "../../../hooks/useWorldNavigator";
@@ -181,6 +183,20 @@ export function WorldInteraction({ session, world }: WorldInteractionProps) {
   useWorldInteraction(mainThread, handleInteraction);
   // Buzzar: an Item's controls for a few seconds after you pick it up (in the hover card's place).
   const equipped = useEquippedItem();
+
+  // Buzzar: for the touch controls, which come and go with the overlay.
+  const setHeldUsable = useSetAtom(heldUsableAtom);
+  useEffect(() => {
+    const dispose = registerMessageHandler(
+      mainThread,
+      ThirdRoomMessageType.HeldUsable,
+      (_ctx, message: HeldUsableMessage) => setHeldUsable(message.held)
+    );
+    return () => {
+      dispose();
+      setHeldUsable(false);
+    };
+  }, [mainThread, setHeldUsable]);
 
   return (
     <div>

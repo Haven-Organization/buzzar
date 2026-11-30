@@ -99,3 +99,9 @@
   right: calc(var(--jump-size) / 2 - var(--button-size) / 2);
   bottom: calc(var(--jump-size) / 2 + var(--reach) - var(--button-size) / 2);
 }
+
+/* Only while it's needed, above Use and beside Throw. */
+.TouchControls__button--drop {
+  right: calc(var(--jump-size) / 2 + 66px - var(--button-size) / 2);
+  bottom: calc(var(--jump-size) / 2 + 124px - var(--button-size) / 2);
+}

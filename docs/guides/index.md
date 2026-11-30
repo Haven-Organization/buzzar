@@ -80,7 +80,8 @@ On a phone or tablet, Buzzar shows touch controls:
 
 - **Move** with the joystick in the lower left. Push it all the way to run.
 - **Look around** by dragging anywhere else on the world.
-- **Jump, crouch, use and throw** with the round buttons in the lower right.
+- **Jump, crouch, use and throw** with the round buttons in the lower right. Holding something like a water gun, hold
+  Use to spray, tap Pump to refill it, and tap Put Down to let go.
 - **Flick** to keep the view turning for a moment; touch the world again to stop it.
 - **Chat** by tapping the chat box above the joystick.
 - **More** (the ⋯ button on the right edge, under the mic) holds your Items to spawn, and Menu, People, Names, Controls, Delete Aimed

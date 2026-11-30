@@ -47,7 +47,7 @@ function Input({ action }: { action: ItemControlAction }) {
   const rotateKey = useActionKeyLabel("straighten");
   const touch = useTouchControlsEnabled();
   if (touch) {
-    const name = { use: "Use", secondary: "Throw", drop: "Use", throw: "Throw", rotate: "Turn Held" }[action];
+    const name = { use: "Use", secondary: "Pump", drop: "Put Down", throw: "Throw", rotate: "Turn Held" }[action];
     return <span className="EntityTooltip__boxedKey">{name}</span>;
   }
   if (action === "drop") return <span className="EntityTooltip__boxedKey">{dropKey}</span>;
