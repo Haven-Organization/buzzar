@@ -141,6 +141,7 @@ export function useWorldLoader(): WorldLoader {
 
         registerMatrixNetworkInterface(matrixNetworkInterface);
         networkPromise = undefined;
+        if (matrixNetworkInterface.notice) setWorldNotice(makeWorldNotice(matrixNetworkInterface.notice));
 
         await enterWorld(mainThread, session.userId);
 

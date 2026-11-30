@@ -8,6 +8,7 @@ import { Tooltip } from "../../../atoms/tooltip/Tooltip";
 import { useMatrix } from "../../../hooks/useMatrix";
 import { useMatrixNotifications } from "../../../hooks/useMatrixNotifications";
 import { Text } from "../../../atoms/text/Text";
+import { activeRelay } from "../../../../matrix";
 import "./RoomListHeader.css";
 import { IconButton } from "../../../atoms/button/IconButton";
 import { DmDialog } from "../dialogs/DmDialog";
@@ -73,6 +74,17 @@ export function RoomListHeader() {
   const create = useDialog(false);
   const [chatFilter, setChatFilter] = useAtom(chatFilterAtom);
   const [notificationsFilter, setNotificationsFilter] = useAtom(notificationsFilterAtom);
+
+  // Buzzar: on Haven's world relay the only list is the invites to worlds (SpacesView).
+  if (activeRelay()) {
+    return (
+      <header className="RoomListHeader shrink-0 flex items-center gap-xs">
+        <Text className="grow truncate" variant="s2" weight="semi-bold">
+          Invites
+        </Text>
+      </header>
+    );
+  }
 
   return (
     <header className="RoomListHeader shrink-0 flex items-center gap-xs">

@@ -1,4 +1,4 @@
-import { MEDIA_AUTH_REQUEST } from "./mediaAuthUrl";
+import { MEDIA_AUTH_REQUEST, MEDIA_RELAY_REQUEST } from "./mediaAuthUrl";
 
 export interface MediaAuthInfo {
   homeserver: string;
@@ -12,12 +12,18 @@ export interface MediaAuthInfo {
  * Returns a disposer.
  */
 export function installMediaAuthResponder(
-  getAuth: (refresh: boolean) => Promise<MediaAuthInfo | undefined>
+  getAuth: (refresh: boolean) => Promise<MediaAuthInfo | undefined>,
+  getRelayed: (url: string) => Promise<{ data: ArrayBuffer; type: string } | undefined>
 ): () => void {
   const container = navigator.serviceWorker;
   if (!container) return () => {};
 
   const onMessage = async (event: MessageEvent) => {
+    if (event.data?.type === MEDIA_RELAY_REQUEST) {
+      const file = await getRelayed(String(event.data.url)).catch(() => undefined);
+      event.ports[0]?.postMessage(file ?? null, file ? [file.data] : []);
+      return;
+    }
     if (event.data?.type !== MEDIA_AUTH_REQUEST) return;
     const port = event.ports[0];
     if (!port) return;

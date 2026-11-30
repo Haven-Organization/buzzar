@@ -3,6 +3,8 @@
 
 import {
   MEDIA_AUTH_REQUEST,
+  MEDIA_RELAY_BASE,
+  MEDIA_RELAY_REQUEST,
   toAuthenticatedMediaUrl,
   versionsSupportAuthenticatedMedia,
 } from "./src/ui/utils/mediaAuthUrl";
@@ -26,6 +28,8 @@ const MEDIA_AUTH_TIMEOUT_MS = 10_000;
 /** Longer when the page has to refresh its token first. */
 const MEDIA_AUTH_REFRESH_TIMEOUT_MS = 20_000;
 const MEDIA_AUTH_TTL_MS = 60_000;
+/** A whole world file may have to come first. */
+const MEDIA_RELAY_TIMEOUT_MS = 120_000;
 
 interface MediaAuth {
   homeserver: string; // origin + optional path prefix, no trailing slash
@@ -96,7 +100,27 @@ function supportsAuthenticatedMedia(homeserver: string): Promise<boolean> {
   return support;
 }
 
+/** Media for a session without a token of its own: the page asks Haven for the file (src/matrix/relay.ts). */
+async function fetchRelayed(request: Request, clientId: string | undefined): Promise<Response> {
+  const windows = await self.clients.matchAll({ type: "window" });
+  // Workers' requests carry the worker's ID, so any window of ours may answer; one that isn't on the relay says no.
+  for (const client of windows.sort((a, b) => Number(b.id === clientId) - Number(a.id === clientId))) {
+    const file = await new Promise<{ data: ArrayBuffer; type: string } | null>((resolve) => {
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => resolve(null), MEDIA_RELAY_TIMEOUT_MS);
+      channel.port1.onmessage = (event) => {
+        clearTimeout(timer);
+        resolve(event.data);
+      };
+      client.postMessage({ type: MEDIA_RELAY_REQUEST, url: request.url }, [channel.port2]);
+    });
+    if (file) return new Response(file.data, { headers: { "Content-Type": file.type || "application/octet-stream" } });
+  }
+  return new Response(null, { status: 404 });
+}
+
 async function fetchMedia(request: Request, clientId: string | undefined): Promise<Response> {
+  if (request.url.startsWith(`${MEDIA_RELAY_BASE}/`)) return fetchRelayed(request, clientId);
   let auth = await getMediaAuth(clientId);
   if (!auth || !(await supportsAuthenticatedMedia(auth.homeserver))) {
     return fetch(request.clone());
@@ -158,6 +182,12 @@ self.addEventListener("fetch", (event: FetchEvent) => {
   const clientId = event.clientId || event.resultingClientId || undefined;
 
   if (MXC_THUMBNAIL_REGEX.test(request.url)) {
+    event.respondWith(fetchMedia(request, clientId));
+    return;
+  }
+
+  // Never kept: it isn't any one account's, and Haven's own caches have it.
+  if (request.url.startsWith(`${MEDIA_RELAY_BASE}/`)) {
     event.respondWith(fetchMedia(request, clientId));
     return;
   }

@@ -35,6 +35,7 @@ import type { GroupCall, Member } from "./calls";
 import { CallIntent, LocalMedia, MuteSettings } from "./calls";
 import { LiveKitDataChannel } from "./livekitDataChannel";
 import { allowedLiveKitService } from "./livekitService";
+import { activeRelay } from "./relay";
 import { liveKitRoomName, MAIN_INSTANCE } from "./instances";
 import { SCREEN_TOPIC } from "../engine/screenshare/screenShare.common";
 export const WORLD_RTC_APPLICATION = "software.haven.world";
@@ -283,6 +284,25 @@ export class LiveKitCall extends EventEmitter<{ change: undefined }> implements 
     return own;
   }
 
+  /** Without a sign-in of our own, Haven gets the pass (and asks about other servers): no OpenID token comes here. */
+  private async relayPass(relay: NonNullable<ReturnType<typeof activeRelay>>) {
+    const memberships = await liveKitMemberships(this.room, this.instance);
+    const named = memberships.find((membership) => serviceUrlOf(membership));
+    const { service, url, jwt } = await relay.liveKitPass({
+      room_id: this.room.id,
+      instance: this.instance,
+      ...(named ? { service: serviceUrlOf(named), started_by: named.userId } : {}),
+    });
+    return { serviceUrl: service, url, jwt };
+  }
+
+  private async pass(): Promise<{ serviceUrl: string; url: string; jwt: string }> {
+    const relay = activeRelay();
+    if (relay) return this.relayPass(relay);
+    const serviceUrl = await this.serviceUrl();
+    return { serviceUrl, ...(await this.token(serviceUrl)) };
+  }
+
   private async token(serviceUrl: string): Promise<{ url: string; jwt: string }> {
     let openIdToken;
     try {
@@ -350,8 +370,7 @@ export class LiveKitCall extends EventEmitter<{ change: undefined }> implements 
   async join(localMedia: LocalMedia): Promise<void> {
     if (this.joined) return;
     this._localMedia = localMedia;
-    const serviceUrl = await this.serviceUrl();
-    const { url, jwt } = await this.token(serviceUrl);
+    const { serviceUrl, url, jwt } = await this.pass();
 
     const liveKit = new LiveKitRoom({ adaptiveStream: false, dynacast: false });
     this.liveKit = liveKit;

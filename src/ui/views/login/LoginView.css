@@ -46,3 +46,7 @@
     margin-bottom: var(--sp-lg);
   }
 }
+.DeviceSignIn__code {
+  letter-spacing: 0.1em;
+  user-select: all;
+}

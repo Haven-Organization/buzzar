@@ -602,6 +602,13 @@ export class CallHandler {
     return call;
   }
 
+  /** Drops a call we couldn't join and aren't in. It's made again when it's next needed. */
+  forgetCall(call: GroupCall) {
+    if (call.hasJoined || this.calls.get(call.id) !== call) return;
+    this.calls.remove(call.id);
+    call.dispose();
+  }
+
   dispose() {
     for (const dispose of this.disposers) dispose();
     this.disposers = [];

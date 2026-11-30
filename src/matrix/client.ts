@@ -2,15 +2,31 @@
  * Buzzar's Matrix layer (plan 02): signing in and starting a session on matrix-js-sdk: finding what a homeserver
  * offers, password / SSO-token / OIDC logins, saved sessions, sync start-up and sign-out.
  */
-import { ClientEvent, createClient, HttpApiEvent, IndexedDBStore, MatrixClient, SyncState } from "matrix-js-sdk";
+import {
+  ClientEvent,
+  createClient,
+  HttpApiEvent,
+  IndexedDBStore,
+  MatrixClient,
+  MemoryStore,
+  SyncState,
+} from "matrix-js-sdk";
 import { SlidingSync, SlidingSyncEvent, SlidingSyncState } from "matrix-js-sdk/lib/sliding-sync";
 
 import { encryptCallSignalling } from "./callSignalling";
 import { secretStorageCallbacks, waitForKeyBackup } from "./crypto";
 import { quietCryptoLogs, quietMatrixLogs } from "./logging";
 import { ObservableValue } from "./observable";
-import { discoverOidcIssuer, exchangeOidcCode, QueryOIDCResult, takeOidcLoginState } from "./oidc";
+import {
+  discoverOidcIssuer,
+  exchangeOidcCode,
+  OidcTokens,
+  QueryOIDCResult,
+  revokeOidcToken,
+  takeOidcLoginState,
+} from "./oidc";
 import { ISessionInfo, Platform } from "./platform";
+import { RELAY_BASE, RelayHomeserver, installRelay } from "./relay";
 import { TimelineEntry } from "./room";
 import { Session } from "./session";
 import { markStartup } from "./startupTiming";
@@ -146,23 +162,55 @@ export class OIDCLoginMethod implements ILoginMethod {
   async login(): Promise<LoginResult> {
     const { homeserver, issuer, clientId, accountManagementUrl } = this.options;
     const tokens = await exchangeOidcCode(this.options, this.options.code);
-    const res = await fetch(`${homeserver}/_matrix/client/v3/account/whoami`, {
-      headers: { Authorization: `Bearer ${tokens.accessToken}` },
-    });
-    const whoami = await res.json().catch(() => ({}));
-    if (!res.ok || !whoami.user_id || !whoami.device_id) {
-      throw new RequestError(whoami.error ?? "The homeserver didn't accept the sign-in.", res.status, whoami.errcode);
+    return oidcLoginResult(homeserver, tokens, { issuer, clientId, accountManagementUrl });
+  }
+}
+
+async function oidcLoginResult(
+  homeserver: string,
+  tokens: OidcTokens,
+  oidc: { issuer: string; clientId: string; accountManagementUrl?: string }
+): Promise<LoginResult> {
+  const res = await fetch(`${homeserver}/_matrix/client/v3/account/whoami`, {
+    headers: { Authorization: `Bearer ${tokens.accessToken}` },
+  });
+  const whoami = await res.json().catch(() => ({}));
+  if (!res.ok || !whoami.user_id || !whoami.device_id) {
+    throw new RequestError(whoami.error ?? "The homeserver didn't accept the sign-in.", res.status, whoami.errcode);
+  }
+  return {
+    homeserver,
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+    userId: whoami.user_id,
+    deviceId: whoami.device_id,
+    oidcIssuer: oidc.issuer,
+    oidcClientId: oidc.clientId,
+    accountManagementUrl: oidc.accountManagementUrl,
+  };
+}
+
+/** A sign-in the user approved on another page (device authorization grant; see oidc.ts). */
+export class DeviceLoginMethod implements ILoginMethod {
+  private constructor(readonly homeserver: string, private result: LoginResult) {}
+
+  /** `expectedUserId`: whose account it should be. The approving page may be signed in as someone else. */
+  static async fromTokens(
+    homeserver: string,
+    tokens: OidcTokens,
+    oidc: { issuer: string; clientId: string; accountManagementUrl?: string },
+    expectedUserId?: string
+  ): Promise<DeviceLoginMethod> {
+    const result = await oidcLoginResult(homeserver, tokens, oidc);
+    if (expectedUserId && result.userId !== expectedUserId) {
+      await revokeOidcToken(oidc.issuer, oidc.clientId, tokens.refreshToken ?? tokens.accessToken);
+      throw new Error(`That was approved as ${result.userId}, but this is ${expectedUserId}'s Buzzar. Try again.`);
     }
-    return {
-      homeserver,
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      userId: whoami.user_id,
-      deviceId: whoami.device_id,
-      oidcIssuer: issuer,
-      oidcClientId: clientId,
-      accountManagementUrl,
-    };
+    return new DeviceLoginMethod(homeserver, result);
+  }
+
+  async login() {
+    return this.result;
   }
 }
 
@@ -295,17 +343,36 @@ export class Client {
     await this.startSession(info);
   }
 
-  private async startSession(info: ISessionInfo) {
+  /** Starts without a sign-in, on Haven's world relay (relay.ts). Nothing about it is kept in this browser. */
+  async startWithRelay(relay: RelayHomeserver): Promise<void> {
+    installRelay(relay);
+    const info: ISessionInfo = {
+      id: "relay",
+      deviceId: relay.session.device_id,
+      userId: relay.session.user_id,
+      homeserver: RELAY_BASE,
+      homeServer: RELAY_BASE,
+      // Never a real one: requests need something to put in their headers.
+      accessToken: "relay",
+      lastUsed: Date.now(),
+    };
+    this.platform.sessionInfoStorage.setUnsaved(info);
+    await this.startSession(info, relay);
+  }
+
+  private async startSession(info: ISessionInfo, relay?: RelayHomeserver) {
     this.sessionId = info.id;
     this.loadStatus.set(LoadStatus.Loading);
     const homeserver = (info.homeserver ?? info.homeServer).replace(/\/+$/, "");
     const { sessionInfoStorage } = this.platform;
 
-    const store = new IndexedDBStore({
-      indexedDB: window.indexedDB,
-      localStorage: window.localStorage,
-      dbName: `buzzar-sync-${info.id}`,
-    });
+    const store = relay
+      ? new MemoryStore()
+      : new IndexedDBStore({
+          indexedDB: window.indexedDB,
+          localStorage: window.localStorage,
+          dbName: `buzzar-sync-${info.id}`,
+        });
 
     const client = createClient({
       baseUrl: homeserver,
@@ -314,6 +381,7 @@ export class Client {
       userId: info.userId,
       deviceId: info.deviceId,
       store,
+      ...(relay ? { fetchFn: relay.fetch as typeof fetch } : {}),
       timelineSupport: true,
       // World calls: join without a microphone if there is none. The SDK can't encrypt call set-up messages itself
       // on Rust crypto, so it's told not to, and callSignalling.ts encrypts them instead.
@@ -332,6 +400,9 @@ export class Client {
     });
     this.matrix = client;
     sessionInfoStorage.setLive(info.id, () => client.getAccessToken());
+    if (relay) {
+      client.uploadContent = (file, opts) => relay.upload(file as Blob, opts?.name);
+    }
     // (After createClient: the store has to belong to a client before it starts.)
     // Classic and sliding sync can't continue from each other's cache: start clean after the setting changed.
     if (takeSyncStoreReset()) await store.deleteAllData().catch(() => undefined);
@@ -342,7 +413,7 @@ export class Client {
     this.loadStatus.set(LoadStatus.SessionSetup);
     // Developers can skip encryption (localStorage "buzzar.devNoCrypto" = "1"), e.g. to try a build with a token that
     // belongs to another client's device without touching that device's keys.
-    const cryptoWanted = !flag("buzzar.devNoCrypto");
+    const cryptoWanted = !relay && !flag("buzzar.devNoCrypto");
     const started = performance.now();
     if (cryptoWanted) {
       try {
@@ -406,7 +477,7 @@ export class Client {
     const startRooms = getStartRooms(info.userId);
     const ALL_ROOMS = [[0, 499]];
     const ROOMS_PER_STEP = 50;
-    if (isSlidingSyncEnabled()) {
+    if (!relay && isSlidingSyncEnabled()) {
       const fastStart = startRooms.length > 0;
       const lists = new Map([
         ["all", { ranges: fastStart ? [[0, 9]] : ALL_ROOMS, timeline_limit: 1, required_state: SLIDING_SYNC_STATE }],
@@ -450,7 +521,7 @@ export class Client {
       const home = client.getAccountData("org.matrix.msc3815.world.home" as never)?.getContent() as
         | { room_id?: string }
         | undefined;
-      setStartRooms(info.userId, [typeof home?.room_id === "string" ? home.room_id : undefined]);
+      if (!relay) setStartRooms(info.userId, [typeof home?.room_id === "string" ? home.room_id : undefined]);
     });
     // Rooms come with only their latest few events; chats page back for more when they're opened.
     await client.startClient({ lazyLoadMembers: true, initialSyncLimit: 3, slidingSync });

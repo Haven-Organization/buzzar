@@ -64,6 +64,8 @@ import { screenShareDialogAtom } from "../../../state/screenShareDialog";
 import { canShareScreens, ScreenShareDialog } from "./ScreenShareDialog";
 import { IdleLeave } from "./IdleLeave";
 import { ObjectCapReachedMessage, ThirdRoomMessageType } from "../../../../plugins/thirdroom/thirdroom.common";
+import { pointerLockBlocked } from "../../../../engine/input/dragLook";
+import { DragLookHint } from "./DragLookHint";
 
 interface WorldViewProps {
   world: Room;
@@ -78,6 +80,7 @@ export function WorldView({ world }: WorldViewProps) {
   const canEditScene = canSendStateEvent("org.matrix.msc3815.world", getPowerLevel(session.userId));
   const calls = useCalls(session);
   const activeCall = useRoomCall(calls, world.id);
+  const hasCall = !!activeCall?.hasJoined;
   const isWorldEntered = useAtomValue(worldAtom).entered;
   const [worldChatVisible, setWorldChatVisibility] = useAtom(worldChatVisibilityAtom);
   const [overlayVisible, setOverlayVisibility] = useAtom(overlayVisibilityAtom);
@@ -200,7 +203,8 @@ export function WorldView({ world }: WorldViewProps) {
     } catch {
       // storage unavailable: show it every time rather than never
     }
-    if (seen) return;
+    // Nobody to hear us without a call (src/matrix/soloCall.ts).
+    if (seen || !hasCall) return;
     const timer = window.setTimeout(() => {
       showToast(
         "Tip: wear headphones in worlds. With speakers, others can hear themselves echo back through your mic.",
@@ -213,7 +217,7 @@ export function WorldView({ world }: WorldViewProps) {
       }
     }, 4000);
     return () => window.clearTimeout(timer);
-  }, [showToast]);
+  }, [showToast, hasCall]);
 
   // Buzzar: say when a controller is picked up (browsers only list one after a button press on it), and remember
   // whether one is connected: then closing the menu needs no click to play, since the pad doesn't use the mouse.
@@ -404,6 +408,7 @@ export function WorldView({ world }: WorldViewProps) {
         mainThread.canvas && <TouchControls canvas={mainThread.canvas} />}
       {isWorldEntered &&
         !touchControls &&
+        !pointerLockBlocked() &&
         (mouseFreed || (awaitingLock && !padConnected)) &&
         !pointerLocked &&
         !overlayVisible &&
@@ -417,6 +422,7 @@ export function WorldView({ world }: WorldViewProps) {
             </Text>
           </div>
         )}
+      {isWorldEntered && !overlayVisible && !worldChatVisible && !editorEnabled && <DragLookHint />}
       {isWorldEntered && <IdleLeave world={world} />}
       <MuteButtonAction activeCall={activeCall} showToast={showToast} />
       <MembersDialogAction />

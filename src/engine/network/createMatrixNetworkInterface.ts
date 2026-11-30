@@ -9,6 +9,9 @@ import {
   Client,
   decideCallMethod,
   getCallMethodChooser,
+  activeRelay,
+  SoloCall,
+  soloNotice,
   LiveKitCall,
   GroupCall,
   LocalMedia,
@@ -34,9 +37,11 @@ import { followHeldBack } from "./heldBack";
 import { startAvatarSync } from "../avatar/avatar.main";
 import { microphoneConstraint, registerMicrophoneSwitcher } from "../../ui/utils/microphone";
 import { liveKitMembershipKey, liveKitMembershipKeyPrefix } from "../../ui/utils/callCleanup";
-import { confirmDialog } from "../../ui/views/components/confirm-dialog/ConfirmDialog";
+import { chooseDialog } from "../../ui/views/components/confirm-dialog/ConfirmDialog";
 
 export interface MatrixNetworkInterface {
+  /** Something to tell the player on entering. */
+  notice?: string;
   dispose: () => void;
 }
 
@@ -124,6 +129,25 @@ export class CallChoiceCancelled extends Error {
   }
 }
 
+/** There's no call to join, and why: the world is entered alone (soloCall.ts). */
+export class NoCall extends Error {}
+
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The world's peer-to-peer call, started if there's none. */
+async function meshCall(session: Session, world: Room): Promise<GroupCall> {
+  // Haven's world relay carries LiveKit calls only.
+  if (activeRelay()) throw new NoCall("This world's call is peer-to-peer, which needs you to sign in to Buzzar");
+  try {
+    return (
+      (await session.callHandler.getCallForRoom(world.id)) ??
+      (await session.callHandler.createCall(world.id, "m.voice", "World Call", CallIntent.Room))
+    );
+  } catch (error) {
+    throw new NoCall(`The call couldn't be started (${reasonOf(error)})`);
+  }
+}
+
 /**
  * Buzzar: the world call to join. New calls use the world's recommended method (or the developer override); if a call
  * of another method is already open, the player is asked which one to join (callMethod.ts).
@@ -161,11 +185,39 @@ async function chooseWorldCall(session: Session, world: Room, requestedInstance?
     return session.callHandler.liveKitCall(world.id, id);
   }
   // Buzzar (Third Room #126): a peer-to-peer call holds MESH_CALL_CAP players.
-  if (!meshCallHasRoom(open.mesh.length)) throw new MeshCallFull();
-  return (
-    (await session.callHandler.getCallForRoom(world.id)) ??
-    (await session.callHandler.createCall(world.id, "m.voice", "World Call", CallIntent.Room))
-  );
+  if (!activeRelay() && !meshCallHasRoom(open.mesh.length)) throw new MeshCallFull();
+  return meshCall(session, world);
+}
+
+/** Whether anyone else is in the world's LiveKit call (any instance of it). */
+async function othersInLiveKit(session: Session, world: Room): Promise<boolean> {
+  const { livekit } = await session.callHandler.openWorldCalls(world.id);
+  return livekit.some((userId) => userId !== session.userId);
+}
+
+/**
+ * What to join when the world's call can't be. A LiveKit call nobody else is in gives way to a peer-to-peer one without
+ * a word: nobody is missed. One with players in it is asked about, as they won't be seen or heard. Throws NoCall to
+ * enter alone.
+ */
+export async function fallbackCall(session: Session, world: Room, failed: GroupCall, reason: string): Promise<GroupCall> {
+  if (activeRelay() || failed.method !== "livekit") throw new NoCall(reason);
+  if (await othersInLiveKit(session, world)) {
+    const choice = await chooseDialog({
+      title: "Couldn't Connect to the LiveKit Call",
+      message:
+        `${reason}\n\nYou can join a peer-to-peer call instead, or enter alone. Either way, players in the LiveKit ` +
+        "call won't see or hear you, and you won't see or hear them.",
+      confirmLabel: "Join Peer-to-Peer Instead",
+      alternativeLabel: "Enter Alone",
+      cancelLabel: "Back to Menu",
+    });
+    if (choice === "cancel") throw new CallChoiceCancelled();
+    if (choice === "alternative") throw new NoCall(reason);
+  }
+  const { mesh } = await session.callHandler.openWorldCalls(world.id);
+  if (!meshCallHasRoom(mesh.length)) throw new NoCall(`${reason} The peer-to-peer call is full`);
+  return meshCall(session, world);
 }
 
 export async function createMatrixNetworkInterface(
@@ -182,22 +234,34 @@ export async function createMatrixNetworkInterface(
     throw new Error("You must initialize the client session before creating the network interface");
   }
 
-  let groupCall = await chooseWorldCall(session, world, requestedInstance);
+  // Buzzar: in Haven without a sign-in, chat and the call are for the world we say we're in (relay.ts).
+  await activeRelay()?.enterWorld(world.id);
+
+  let notice: string | undefined;
+  let groupCall: GroupCall;
+  try {
+    groupCall = await chooseWorldCall(session, world, requestedInstance);
+  } catch (error) {
+    if (!(error instanceof NoCall)) throw error;
+    groupCall = new SoloCall(world.id);
+    notice = soloNotice(error.message);
+  }
 
   let stream;
-  try {
-    // Buzzar: use the microphone chosen in settings.
-    stream = await platform.mediaDevices.getMediaTracks(microphoneConstraint() as true | MediaDeviceInfo, false);
-  } catch (err) {
-    // Buzzar: the chosen mic may be unplugged or have a new ID (e.g. after a reboot): try the default one.
-    console.warn("Couldn't open the chosen microphone; trying the default one.", err);
+  if (!(groupCall instanceof SoloCall))
     try {
-      stream = await platform.mediaDevices.getMediaTracks(true, false);
-    } catch (fallbackErr) {
-      // No microphone at all: join with the data channel only (others still see and hear the world, not you).
-      console.warn("No microphone available; joining without one.", fallbackErr);
+      // Buzzar: use the microphone chosen in settings.
+      stream = await platform.mediaDevices.getMediaTracks(microphoneConstraint() as true | MediaDeviceInfo, false);
+    } catch (err) {
+      // Buzzar: the chosen mic may be unplugged or have a new ID (e.g. after a reboot): try the default one.
+      console.warn("Couldn't open the chosen microphone; trying the default one.", err);
+      try {
+        stream = await platform.mediaDevices.getMediaTracks(true, false);
+      } catch (fallbackErr) {
+        // No microphone at all: join with the data channel only (others still see and hear the world, not you).
+        console.warn("No microphone available; joining without one.", fallbackErr);
+      }
     }
-  }
   const localMedia = stream
     ? new LocalMedia().withUserMedia(stream).withDataChannel({})
     : new LocalMedia().withDataChannel({});
@@ -205,26 +269,27 @@ export async function createMatrixNetworkInterface(
   try {
     await groupCall.join(localMedia);
   } catch (error) {
-    if (groupCall.method !== "livekit") throw error;
-    // Buzzar: LiveKit couldn't connect (no LiveKit service, refused, unreachable). Say why, and offer a peer-to-peer
-    // call instead, which the LiveKit call's players can't see or hear.
-    console.error("Couldn't join the LiveKit call", error);
+    console.error(`Couldn't join the ${groupCall.method} call`, error);
     await groupCall.leave().catch(() => undefined);
-    const reason = error instanceof Error ? error.message : String(error);
-    const fallback = await confirmDialog({
-      title: "Couldn't Connect to the LiveKit Call",
-      message:
-        `${reason}\n\nYou can join a peer-to-peer call instead, but players in the LiveKit call won't see or hear ` +
-        "you, and you won't see or hear them.",
-      confirmLabel: "Join Peer-to-Peer Instead",
-      cancelLabel: "Back to Menu",
-    });
-    if (!fallback) throw new CallChoiceCancelled();
-    groupCall =
-      (await session.callHandler.getCallForRoom(world.id)) ??
-      (await session.callHandler.createCall(world.id, "m.voice", "World Call", CallIntent.Room));
-    await groupCall.join(localMedia);
+    // The one we couldn't join isn't ours to show a mute button for.
+    if (groupCall.method === "livekit") session.callHandler.forgetCall(groupCall);
+    try {
+      groupCall = await fallbackCall(session, world, groupCall, reasonOf(error));
+      await groupCall.join(localMedia);
+    } catch (fallbackError) {
+      if (fallbackError instanceof CallChoiceCancelled) {
+        localMedia.dispose();
+        throw fallbackError;
+      }
+      // In on our own rather than not at all.
+      if (!(fallbackError instanceof NoCall)) console.error("Couldn't join another call", fallbackError);
+      await groupCall.leave().catch(() => undefined);
+      groupCall = new SoloCall(world.id);
+      await groupCall.join(localMedia);
+      notice = soloNotice(reasonOf(fallbackError));
+    }
   }
+
   // Buzzar: this device may still be listed in the world's call of the other kind (an app closed without leaving,
   // before switching kinds): drop that, or others are offered a call with a ghost of us in it.
   removeOwnMembership(session, world, groupCall.method === "livekit" ? "mesh" : "livekit");
@@ -467,6 +532,7 @@ export async function createMatrixNetworkInterface(
   window.addEventListener("pagehide", leaveOnPageHide);
 
   return {
+    notice,
     dispose: () => {
       window.removeEventListener("pagehide", leaveOnPageHide);
       heldBack.dispose();

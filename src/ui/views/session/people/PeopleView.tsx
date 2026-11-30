@@ -31,6 +31,7 @@ import { OverlayWindow, overlayWindowAtom, PeopleTab } from "../../../state/over
 import { sidebarTabAtom, SidebarTab } from "../../../state/sidebarTab";
 import PeoplesIC from "../../../../../res/ic/peoples.svg";
 import AddUserIC from "../../../../../res/ic/add-user.svg";
+import { activeRelay } from "../../../../matrix";
 
 export function PeopleView() {
   const { session } = useMatrix(true);
@@ -40,7 +41,9 @@ export function PeopleView() {
   const dm = useDialog(false);
 
   const requested = overlayWindow.type === OverlayWindow.People ? overlayWindow.tab : undefined;
-  const tab: PeopleTab = world ? requested ?? "world" : "friends";
+  // Buzzar: no direct messages, and so no friends list, on Haven's world relay.
+  const relayed = !!activeRelay();
+  const tab: PeopleTab = world ? (relayed ? "world" : requested ?? "world") : "friends";
   const setTab = (value: PeopleTab) => setOverlayWindow({ type: OverlayWindow.People, tab: value });
 
   return (
@@ -52,12 +55,14 @@ export function PeopleView() {
               <HeaderTitle icon={<Icon color="surface" className="shrink-0" src={PeoplesIC} />}>People</HeaderTitle>
             }
             right={
-              <>
-                <Dialog open={dm.open} onOpenChange={dm.setOpen}>
-                  <DmDialog requestClose={dm.closeDialog} />
-                </Dialog>
-                <IconButton label="Direct Message" iconSrc={AddUserIC} onClick={dm.openDialog} />
-              </>
+              relayed ? undefined : (
+                <>
+                  <Dialog open={dm.open} onOpenChange={dm.setOpen}>
+                    <DmDialog requestClose={dm.closeDialog} />
+                  </Dialog>
+                  <IconButton label="Direct Message" iconSrc={AddUserIC} onClick={dm.openDialog} />
+                </>
+              )
             }
           />
         }
@@ -71,9 +76,13 @@ export function PeopleView() {
             ) : (
               <></>
             )}
-            <SegmentControlItem value="friends" isSelected={tab === "friends"} onSelect={setTab}>
-              Friends
-            </SegmentControlItem>
+            {relayed ? (
+              <></>
+            ) : (
+              <SegmentControlItem value="friends" isSelected={tab === "friends"} onSelect={setTab}>
+                Friends
+              </SegmentControlItem>
+            )}
           </SegmentControl>
           {tab === "world" && world && (
             <Text variant="b3" color="surface-low">
@@ -84,6 +93,10 @@ export function PeopleView() {
         {tab === "world" && world ? (
           <div className="TileScreen__members flex flex-column">
             <MemberListDialog room={world} embedded />
+          </div>
+        ) : relayed ? (
+          <div className="TileScreen__body">
+            <Text variant="b2">Enter a world to see who's in it.</Text>
           </div>
         ) : (
           <Friends onDirectMessage={dm.openDialog} />

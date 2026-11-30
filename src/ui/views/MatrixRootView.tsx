@@ -11,6 +11,10 @@ import {
   OIDCLoginMethod,
   ILoginMethod,
   ISessionInfo,
+  activeRelay,
+  connectRelay,
+  RELAY_API,
+  RelayHomeserver,
 } from "../../matrix";
 import { Text } from "../atoms/text/Text";
 import { MatrixContext, MatrixContextProvider } from "../hooks/useMatrix";
@@ -23,6 +27,7 @@ import { registerThirdroomGlobalVar } from "../../engine/utils/registerThirdroom
 import { CoverScreen } from "./components/cover-screen/CoverScreen";
 import configData from "../../../config.json";
 import { installMediaAuthResponder } from "../utils/mediaAuth";
+import { widgetParams } from "../utils/widget";
 
 interface MatrixInstance {
   client: Client;
@@ -46,21 +51,24 @@ function initMatrix() {
   registerThirdroomGlobalVar("matrix", matrixInstance);
 
   // Buzzar: let the service worker fetch authenticated media for the active session (see sw.ts).
-  installMediaAuthResponder(async (refresh) => {
-    const sessionId = client.sessionId;
-    if (!sessionId) return undefined;
-    const matrix = client.matrix;
-    if (matrix) {
-      // Short-lived (OIDC) tokens: the SDK refreshes one when a request of its own finds it expired. Asked to
-      // refresh, make such a request, so the token handed back is one the server accepts.
-      if (refresh) await matrix.whoami().catch(() => undefined);
-      const accessToken = matrix.getAccessToken();
-      if (accessToken) return { homeserver: matrix.getHomeserverUrl(), accessToken };
-    }
-    const info = await platform.sessionInfoStorage.get(sessionId);
-    if (!info?.accessToken) return undefined;
-    return { homeserver: info.homeserver ?? info.homeServer, accessToken: info.accessToken };
-  });
+  installMediaAuthResponder(
+    async (refresh) => {
+      const sessionId = client.sessionId;
+      if (!sessionId) return undefined;
+      const matrix = client.matrix;
+      if (matrix) {
+        // Short-lived (OIDC) tokens: the SDK refreshes one when a request of its own finds it expired. Asked to
+        // refresh, make such a request, so the token handed back is one the server accepts.
+        if (refresh) await matrix.whoami().catch(() => undefined);
+        const accessToken = matrix.getAccessToken();
+        if (accessToken) return { homeserver: matrix.getHomeserverUrl(), accessToken };
+      }
+      const info = await platform.sessionInfoStorage.get(sessionId);
+      if (!info?.accessToken) return undefined;
+      return { homeserver: info.homeserver ?? info.homeServer, accessToken: info.accessToken };
+    },
+    async (url) => activeRelay()?.media(url)
+  );
 
   return matrixInstance;
 }
@@ -78,6 +86,9 @@ function getSessionInfo(): ISessionInfo | undefined {
   if (sessionsJson) {
     const sessions = JSON.parse(sessionsJson);
     if (Array.isArray(sessions)) {
+      // Buzzar: as a widget, only ever the host's own user (the host may have switched accounts).
+      const userId = widgetParams()?.userId;
+      if (userId) return sessions.find((session) => session.userId === userId);
       return sessions[0];
     }
   }
@@ -162,20 +173,36 @@ function useSession(client: Client, platform: Platform) {
     [client]
   );
 
+  // Buzzar: in Haven, its world relay instead of a sign-in (src/matrix/relay.ts).
+  const {
+    loading: startingRelay,
+    error: errorStartingRelay,
+    callback: startRelay,
+  } = useAsyncCallback<(relay: RelayHomeserver) => Promise<void>, void>(
+    async (relay) => {
+      await client.startWithRelay(relay);
+      sessionRef.current = await loadClient(client, "");
+    },
+    [client]
+  );
+
   const {
     loading: loggingOut,
     error: errorLoggingOut,
     callback: logout,
   } = useAsyncCallback<() => Promise<void>, void>(async () => {
     if (client && client.session) {
-      const availSessions = await platform.sessionInfoStorage.getAll();
+      const allSessions = await platform.sessionInfoStorage.getAll();
+      // Buzzar: a widget's sign-out leaves the other accounts' sessions (and settings) alone.
+      const widget = !!widgetParams();
+      const availSessions = widget ? allSessions.filter((info) => info.id === client.sessionId) : allSessions;
       const logoutChain = availSessions.map((session) => client.startLogout(session.id));
       try {
         await Promise.allSettled(logoutChain);
       } catch (err) {
         console.error(err);
       }
-      localStorage.clear();
+      if (!widget) localStorage.clear();
 
       client.loadStatus.set(LoadStatus.NotLoading);
       sessionRef.current = undefined;
@@ -185,14 +212,15 @@ function useSession(client: Client, platform: Platform) {
   const oidcCompleteError = useOidcComplete(platform, login);
   useUserProfile(client, session);
 
-  const loading = loadingInitialSession || loggingIn || loggingOut;
-  const error = initialSessionLoadError || errorLoggingIn || errorLoggingOut;
+  const loading = loadingInitialSession || loggingIn || startingRelay || loggingOut;
+  const error = initialSessionLoadError || errorLoggingIn || errorStartingRelay || errorLoggingOut;
   const errorMsg = oidcCompleteError ?? error?.message;
 
   return {
     session,
     loadInitialSession,
     login,
+    startRelay,
     logout,
     loading,
     errorMsg,
@@ -217,7 +245,30 @@ export function MatrixRootView() {
     });
   }, [legacyChecked, platform]);
 
-  const { session, loadInitialSession, login, logout, loading, errorMsg } = useSession(client, platform);
+  const { session, loadInitialSession, login, startRelay, logout, loading, errorMsg } = useSession(client, platform);
+
+  // Buzzar: a widget without a session of its own first asks the page it's in for a relay.
+  const [relayChecked, setRelayChecked] = useState(() => !widgetParams() || !!sessionInfo);
+  const relayStarted = useRef(false);
+  useEffect(() => {
+    if (relayChecked || relayStarted.current) return;
+    relayStarted.current = true;
+    connectRelay()
+      .then(async (connection) => {
+        if (connection) await startRelay(await RelayHomeserver.connect(connection));
+      })
+      .catch((error) => console.warn("Couldn't start on the relay", error))
+      .finally(() => setRelayChecked(true));
+  }, [relayChecked, startRelay]);
+  useEffect(() => {
+    // Turned off in Haven: what we have left can't do anything.
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent || event.data?.api !== RELAY_API || event.data.type !== "refused") return;
+      if (activeRelay()) window.location.reload();
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
 
   useEffect(() => {
     // Signed out elsewhere (or the token was revoked): back to the login page.
@@ -246,7 +297,7 @@ export function MatrixRootView() {
   const href = window.location.href;
   const WORLD_PATH_REG = /^\S+(\/world\/(!|#)\S+:\S+)$/;
 
-  if (href.match(WORLD_PATH_REG) && !sessionInfo) {
+  if (href.match(WORLD_PATH_REG) && !sessionInfo && relayChecked && !activeRelay()) {
     localStorage.setItem("on_login_redirect_uri", href);
   }
 
@@ -254,7 +305,7 @@ export function MatrixRootView() {
     loadInitialSession(sessionInfo);
   }
 
-  if (loading || !legacyChecked) {
+  if (loading || !legacyChecked || !relayChecked) {
     return <LoadingScreen message={LOADING_MESSAGES[loadStatus]} />;
   }
 
@@ -284,7 +335,7 @@ export function MatrixRootView() {
     return <Navigate to={onLoginRedirectPath} />;
   }
 
-  if (loginPath && sessionInfo) {
+  if (loginPath && (sessionInfo || activeRelay())) {
     return <Navigate to="/" replace={true} />;
   }
 

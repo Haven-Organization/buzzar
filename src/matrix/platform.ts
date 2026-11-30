@@ -74,7 +74,15 @@ export class SessionInfoStorage {
     if (this.live?.id === id) this.live = undefined;
   }
 
+  private unsaved?: ISessionInfo;
+
+  /** A session that's never written to storage (relay.ts: it has no credentials of its own). */
+  setUnsaved(info: ISessionInfo) {
+    this.unsaved = info;
+  }
+
   async get(id: string): Promise<ISessionInfo | undefined> {
+    if (this.unsaved?.id === id) return this.unsaved;
     const info = (await this.getAll()).find((session) => session.id === id);
     const liveToken = info && this.live?.id === id ? this.live.accessToken() : undefined;
     return info && liveToken ? { ...info, accessToken: liveToken } : info;

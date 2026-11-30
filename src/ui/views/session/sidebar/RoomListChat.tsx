@@ -24,6 +24,7 @@ import { AvatarOutline } from "../../../atoms/avatar/AvatarOutline";
 import { RoomTile } from "../../components/room-tile/RoomTile";
 import { RoomTileTitle } from "../../components/room-tile/RoomTileTitle";
 import { getAvatarHttpUrl, getIdentifierColorNumber } from "../../../utils/avatar";
+import { activeRelay } from "../../../../matrix";
 
 /** Buzzar: the Chat list: invites, direct messages and rooms (worlds have their own screen now). */
 export function RoomListChat() {
@@ -46,6 +47,17 @@ export function RoomListChat() {
   const setActiveChat = useSetAtom(activeChatsAtom);
   const [selectedWorldId, selectWorld] = useAtom(overlayWorldAtom);
   const onSelect = useCallback((roomId: string) => setActiveChat({ type: "OPEN", roomId }), [setActiveChat]);
+
+  // Buzzar: rooms and direct messages are in Haven; only invites to worlds come here on its world relay.
+  if (activeRelay() && invites.length === 0) {
+    return (
+      <EmptyState
+        style={{ minHeight: "400px" }}
+        heading="No Invites"
+        text="Invites to worlds show up here. Your rooms and direct messages are in Haven."
+      />
+    );
+  }
 
   if (unreadOnly && directs.length === 0 && rooms.length === 0 && invites.length === 0) {
     return (
