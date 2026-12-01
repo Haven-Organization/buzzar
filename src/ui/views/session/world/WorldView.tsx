@@ -3,7 +3,7 @@ import classNames from "classnames";
 import { useAtom, useAtomValue } from "jotai";
 import { useKBar, VisualState } from "kbar";
 
-import { Room } from "../../../../matrix";
+import { activeRelay, Room } from "../../../../matrix";
 import {
   installPointerLockTracking,
   requestGamePointerLock,
@@ -395,7 +395,14 @@ export function WorldView({ world }: WorldViewProps) {
   if (isPresenting) return null;
 
   return (
-    <div ref={worldViewRef} className={classNames("WorldView", { "WorldView--touch": touchControls })}>
+    <div
+      ref={worldViewRef}
+      className={classNames("WorldView", {
+        "WorldView--touch": touchControls,
+        // Buzzar: there's no bell above the HUD buttons on Haven's world relay (StatusBar.tsx).
+        "WorldView--no-bell": !!activeRelay(),
+      })}
+    >
       {touchControls && worldChatVisible && (
         // Buzzar: with touch controls, tapping anywhere outside the open chat closes it.
         <div className="WorldView__chat-backdrop" onPointerDown={closeChat} />

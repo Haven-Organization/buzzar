@@ -57,3 +57,11 @@
   padding: 0;
   justify-content: center;
 }
+
+/* The bar lies over the top of the world: only its buttons take touches, the rest reach the world and its HUD. */
+.StatusBar--touch {
+  pointer-events: none;
+}
+.StatusBar--touch .OverlayButton {
+  pointer-events: auto;
+}

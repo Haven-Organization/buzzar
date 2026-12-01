@@ -151,3 +151,8 @@
   right: 16px;
   bottom: auto;
 }
+
+/* The bell's place, where there's no bell. */
+.WorldView--touch.WorldView--no-bell .WorldView__controls {
+  top: var(--sp-xs);
+}
