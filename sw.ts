@@ -114,7 +114,15 @@ async function fetchRelayed(request: Request, clientId: string | undefined): Pro
       };
       client.postMessage({ type: MEDIA_RELAY_REQUEST, url: request.url }, [channel.port2]);
     });
-    if (file) return new Response(file.data, { headers: { "Content-Type": file.type || "application/octet-stream" } });
+    if (file) {
+      return new Response(file.data, {
+        headers: {
+          "Content-Type": file.type || "application/octet-stream",
+          // The loading screen's total.
+          "Content-Length": String(file.data.byteLength),
+        },
+      });
+    }
   }
   return new Response(null, { status: 404 });
 }

@@ -136,11 +136,19 @@ export function WorldLoading({ world, loading, error }: { world: Room; loading: 
                   value={getPercentage(loadProgress.total, loadProgress.loaded)}
                 />
                 <div className="flex justify-between gap-md">
-                  <Text variant="b3">{`Loading Scene: ${getPercentage(
-                    loadProgress.total,
-                    loadProgress.loaded
-                  )}%`}</Text>
-                  <Text variant="b3">{`${bytesToSize(loadProgress.loaded)} / ${bytesToSize(loadProgress.total)}`}</Text>
+                  {/* Buzzar: the size isn't known until a download starts, and some servers never say. */}
+                  <Text variant="b3">
+                    {loadProgress.total > 0
+                      ? `Loading Scene: ${getPercentage(loadProgress.total, loadProgress.loaded)}%`
+                      : "Downloading Scene…"}
+                  </Text>
+                  {loadProgress.total > 0 ? (
+                    <Text variant="b3">{`${bytesToSize(loadProgress.loaded)} / ${bytesToSize(
+                      loadProgress.total
+                    )}`}</Text>
+                  ) : (
+                    loadProgress.loaded > 0 && <Text variant="b3">{bytesToSize(loadProgress.loaded)}</Text>
+                  )}
                 </div>
               </div>
             }
