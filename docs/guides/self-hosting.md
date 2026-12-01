@@ -165,3 +165,4 @@ The client fills in who its user is and where their homeserver is. Buzzar needs 
 - **Headers:** besides the two cross-origin headers, send `Document-Isolation-Policy: isolate-and-require-corp`. It's what lets Buzzar share memory in a frame, and only Chromium browsers (and apps built on them) know it. Elsewhere Buzzar offers to open in a tab.
 - **Mouse:** the client's frame has to allow `allow-pointer-lock` in its `sandbox` for the mouse to be captured. Where it doesn't, players look around by holding the right mouse button.
 - **VR:** not available in a frame that doesn't allow `xr-spatial-tracking`.
+- **Android web views:** add `&renderMain=1` if the picture freezes, which draws on the page's main thread instead of in a worker.

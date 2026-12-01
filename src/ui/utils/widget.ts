@@ -13,6 +13,8 @@ export interface WidgetParams {
   userId?: string;
   /** Their homeserver's client API address, if the host said. */
   homeserver?: string;
+  /** Draw on the main thread: some hosts' web views (Android's) stop drawing from a worker. */
+  renderMain?: boolean;
 }
 
 const STORAGE_KEY = "buzzar_widget";
@@ -27,6 +29,7 @@ export function parseWidgetParams(search: string): WidgetParams | undefined {
     // A host that doesn't know a placeholder leaves it as it is ("$matrix_user_id").
     userId: /^@[^:\s]*:\S+$/.test(user) ? user : undefined,
     homeserver: /^https:\/\/[^\s/?#]+/.test(hs) ? hs.replace(/\/+$/, "") : undefined,
+    renderMain: params.has("renderMain") || undefined,
   };
 }
 

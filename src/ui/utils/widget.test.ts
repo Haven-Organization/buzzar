@@ -22,6 +22,14 @@ describe("parseWidgetParams", () => {
   });
 });
 
+describe("renderMain", () => {
+  test("kept with the other parameters, as the redirect to the sign-in drops the address's", () => {
+    expect(parseWidgetParams("?widget=1&renderMain=1")?.renderMain).toBe(true);
+    expect(parseWidgetParams("?widget=1&renderMain")?.renderMain).toBe(true);
+    expect(parseWidgetParams("?widget=1")?.renderMain).toBeUndefined();
+  });
+});
+
 describe("widgetResponse", () => {
   test("asks for no permissions", () => {
     expect(widgetResponse("capabilities")).toEqual({ capabilities: [] });

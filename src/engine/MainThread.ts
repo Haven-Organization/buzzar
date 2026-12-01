@@ -21,6 +21,7 @@ import {
 } from "./renderer/renderer.common";
 import { createInputRingBuffer, InputRingBuffer } from "./common/InputRingBuffer";
 import { createSystemErrorLog, runSystems } from "./utils/runSystems";
+import { widgetParams } from "../ui/utils/widget";
 
 // Buzzar: one failing system no longer stops this thread's loop (see runSystems).
 const systemErrors = createSystemErrorLog();
@@ -110,12 +111,14 @@ async function getRenderQuality() {
 export async function MainThread(canvas: HTMLCanvasElement) {
   const supportsOffscreenCanvas = !!window.OffscreenCanvas;
   const [, hashSearch] = window.location.hash.split("?");
-  const renderMain = new URLSearchParams(window.location.search || hashSearch).get("renderMain");
+  // Buzzar: a widget's is kept from when it was opened, as signing in drops the address's parameters.
+  const renderMain =
+    new URLSearchParams(window.location.search || hashSearch).has("renderMain") || !!widgetParams()?.renderMain;
 
   const supportedXRSessionModes = await getSupportedXRSessionModes();
 
   const quality = await getRenderQuality();
-  const useOffscreenCanvas = supportsOffscreenCanvas && renderMain === null && !supportedXRSessionModes;
+  const useOffscreenCanvas = supportsOffscreenCanvas && !renderMain && !supportedXRSessionModes;
 
   const singleConsumerThreadSharedState: SingleConsumerThreadSharedState | undefined = useOffscreenCanvas
     ? undefined
