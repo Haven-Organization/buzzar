@@ -1,4 +1,5 @@
 import { registerThirdroomGlobalFn } from "../utils/registerThirdroomGlobal";
+import { CursorWarpFilter } from "./cursorWarp";
 import { pointerLockBlocked, RIGHT_BUTTON } from "./dragLook";
 import { setLipSyncDebug } from "../audio/lipsync.main";
 import { MainContext } from "../MainThread";
@@ -365,21 +366,31 @@ export const InputModule = defineModule<MainContext, MainInputModule>({
       enqueue(InputSourceId.Keyboard, InputComponentId.KeyboardButton, 0, 0, 0, 0, 0, codeToKeyCode(sent));
     }
 
-    // Buzzar: Chromium on Linux/X11 keeps the locked cursor centred by warping it; while a mouse button is held those
-    // warps leak through as single fake movements of ~400-550 px in the opposite direction, which snapped the camera
-    // back. Drop a lone movement that is both large and far bigger than the recent ones. Real fast flicks build up
-    // over several events, so the running average follows them.
-    const SPIKE_MIN = 300;
-    let recentMovement = 0;
+    // Buzzar: the browser's own cursor jumps while a button is held (cursorWarp.ts). A move's pointer event comes
+    // right before its mouse event, and knows the movements it was merged from.
+    const warpFilter = new CursorWarpFilter();
+    let warp = { x: 0, y: 0 };
+
+    function onPointerMove(event: PointerEvent) {
+      warp = { x: 0, y: 0 };
+      if (event.pointerType !== "mouse" || document.pointerLockElement !== canvas) return;
+      const merged = event.getCoalescedEvents?.() ?? [];
+      const found = warpFilter.correction(
+        merged.length > 0 ? merged : [event],
+        event.buttons !== 0,
+        window.innerWidth,
+        window.innerHeight,
+        event.timeStamp
+      );
+      warp = found;
+      if (found.jumps) debugCounts.droppedSpikes = (debugCounts.droppedSpikes ?? 0) + found.jumps;
+    }
 
     function onMouseMove({ movementX, movementY, clientX, clientY }: MouseEvent) {
-      const size = Math.max(Math.abs(movementX), Math.abs(movementY));
-      if (document.pointerLockElement === canvas && size > SPIKE_MIN && size > 3 * recentMovement + 60) {
-        debugCounts.droppedSpikes = (debugCounts.droppedSpikes ?? 0) + 1;
-        return;
-      }
-      recentMovement = recentMovement * 0.6 + size * 0.4;
-      enqueue(InputSourceId.Mouse, InputComponentId.MouseMovement, 0, movementX, movementY, clientX, clientY, 0);
+      const x = movementX + warp.x;
+      const y = movementY + warp.y;
+      warp = { x: 0, y: 0 };
+      enqueue(InputSourceId.Mouse, InputComponentId.MouseMovement, 0, x, y, clientX, clientY, 0);
     }
 
     function onWheel({ deltaX, deltaY }: WheelEvent) {
@@ -441,6 +452,7 @@ export const InputModule = defineModule<MainContext, MainInputModule>({
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onWindowMouseUp);
     window.addEventListener("blur", onBlur);
@@ -482,6 +494,7 @@ export const InputModule = defineModule<MainContext, MainInputModule>({
 
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onWindowMouseUp);
       window.removeEventListener("blur", onBlur);
