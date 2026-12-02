@@ -1,12 +1,17 @@
 #!/bin/sh
-# Builds Buzzar (app + docs at /docs) and uploads it to https://buzzar.haven.software on the Haven VPS.
-# The nginx site is scripts/buzzar/nginx-buzzar-haven.conf (installed on the VPS, with certbot's TLS lines).
+# Builds Buzzar (app + docs at /docs) and uploads it to https://buzzar.haven.software.
+# The server needs the headers described in docs/guides/self-hosting.md.
 #
-# Needs the `haven-vps` SSH host alias (or set BUZZAR_APP_DEST). Usage: scripts/buzzar/deploy-haven-app.sh [--no-build]
+# The destination is not kept in the repository: set BUZZAR_APP_DEST, or put
+# BUZZAR_APP_DEST=host:/path/ in .deploy.env at the repository root (git ignores it).
+# Usage: scripts/buzzar/deploy-haven-app.sh [--no-build]
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-DEST=${BUZZAR_APP_DEST:-haven-vps:/var/www/buzzar.haven.software/site/}
+if [ -z "${BUZZAR_APP_DEST:-}" ] && [ -f "$ROOT/.deploy.env" ]; then
+  BUZZAR_APP_DEST=$(sed -n 's/^BUZZAR_APP_DEST=//p' "$ROOT/.deploy.env" | tail -n1)
+fi
+DEST=${BUZZAR_APP_DEST:?"set BUZZAR_APP_DEST, or add it to .deploy.env"}
 
 cd "$ROOT"
 if [ "${1:-}" != "--no-build" ]; then

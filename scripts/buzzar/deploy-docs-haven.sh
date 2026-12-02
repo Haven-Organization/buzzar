@@ -1,13 +1,18 @@
 #!/bin/sh
-# Builds the developer docs for https://haven.software/buzzar/docs/ and uploads them to the Haven website's VPS.
-# The haven-site repo's own deploy (npm run deploy) excludes /buzzar/docs/, so the two deploy independently.
+# Builds the developer docs for https://haven.software/buzzar/docs/ and uploads them to the Haven website's server.
+# The haven-site repo's own deploy leaves /buzzar/docs/ alone, so the two deploy independently.
 #
-# Needs the `haven-vps` SSH host alias (or set BUZZAR_DOCS_DEST). Usage: scripts/buzzar/deploy-docs-haven.sh [--no-build]
+# The destination is not kept in the repository: set BUZZAR_DOCS_DEST, or put
+# BUZZAR_DOCS_DEST=host:/path/ in .deploy.env at the repository root (git ignores it).
+# Usage: scripts/buzzar/deploy-docs-haven.sh [--no-build]
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT="$ROOT/dist-docs-haven"
-DEST=${BUZZAR_DOCS_DEST:-haven-vps:/var/www/haven.software/site/buzzar/docs/}
+if [ -z "${BUZZAR_DOCS_DEST:-}" ] && [ -f "$ROOT/.deploy.env" ]; then
+  BUZZAR_DOCS_DEST=$(sed -n 's/^BUZZAR_DOCS_DEST=//p' "$ROOT/.deploy.env" | tail -n1)
+fi
+DEST=${BUZZAR_DOCS_DEST:?"set BUZZAR_DOCS_DEST, or add it to .deploy.env"}
 
 cd "$ROOT"
 if [ "${1:-}" != "--no-build" ]; then
