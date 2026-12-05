@@ -1,6 +1,15 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { connectRelay, RELAY_API, RELAY_BASE, RelayConnection, RelayHomeserver, RelayRefused } from "./relay";
+import {
+  connectRelay,
+  onRelayDownload,
+  RELAY_API,
+  RELAY_BASE,
+  RelayConnection,
+  RelayDownloadProgress,
+  RelayHomeserver,
+  RelayRefused,
+} from "./relay";
 
 const ME = "@me:example.org";
 const WORLD = "!world:example.org";
@@ -45,6 +54,21 @@ function makeRelay(answers: Record<string, unknown> = {}) {
 const room = `/_matrix/client/v3/rooms/${encodeURIComponent(WORLD)}`;
 
 describe("relay homeserver", () => {
+  test("passes on Haven's download progress, and drops malformed reports", () => {
+    const { push } = makeRelay();
+    const heard: RelayDownloadProgress[] = [];
+    const stop = onRelayDownload((progress) => heard.push(progress));
+    push({ kind: "download", mxc: "mxc://example.org/scene", loaded: 1000, total: 4000 });
+    push({ kind: "download", mxc: "mxc://example.org/scene", loaded: 2000 });
+    push({ kind: "download", mxc: 5, loaded: 1 });
+    stop();
+    push({ kind: "download", mxc: "mxc://example.org/scene", loaded: 4000, total: 4000 });
+    expect(heard).toEqual([
+      { mxc: "mxc://example.org/scene", loaded: 1000, total: 4000 },
+      { mxc: "mxc://example.org/scene", loaded: 2000, total: 0 },
+    ]);
+  });
+
   test("first sync has the worlds and settings; later ones wait for updates", async () => {
     const { request, push } = makeRelay();
     const first = (await request("GET", "/_matrix/client/v3/sync?timeout=0")).body;

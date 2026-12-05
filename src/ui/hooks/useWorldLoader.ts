@@ -13,7 +13,7 @@ import {
 } from "../../engine/network/createMatrixNetworkInterface";
 import { enterWorld, loadWorld, reloadWorld } from "../../plugins/thirdroom/thirdroom.main";
 import { worldAtom } from "../state/world";
-import { SHADER_WAIT_MS, WorldLoadStage, worldLoadStageAtom } from "../state/worldLoadStage";
+import { SHADER_WAIT_MS, WorldLoadStage, worldLoadSceneAtom, worldLoadStageAtom } from "../state/worldLoadStage";
 import { makeWorldNotice, worldNoticeAtom } from "../state/worldNotice";
 import { scriptPolicy, takeEnterWithoutScript } from "../utils/scriptSettings";
 import {
@@ -53,6 +53,7 @@ export function useWorldLoader(): WorldLoader {
   const setWorld = useSetAtom(worldAtom);
   const setWorldNotice = useSetAtom(worldNoticeAtom);
   const setLoadStageAtom = useSetAtom(worldLoadStageAtom);
+  const setLoadScene = useSetAtom(worldLoadSceneAtom);
   // Buzzar: the loading card's step (WorldLoading moves it from download to build when the download ends).
   const setLoadStage = useCallback(
     (stage: WorldLoadStage) => setLoadStageAtom({ stage, since: performance.now() }),
@@ -107,6 +108,7 @@ export function useWorldLoader(): WorldLoader {
         }
       }
 
+      setLoadScene(environmentUrl.startsWith("mxc:") ? environmentUrl : undefined);
       if (environmentUrl.startsWith("mxc:")) {
         environmentUrl = session.mediaRepository.mxcUrl(environmentUrl)!;
       }
@@ -216,7 +218,7 @@ export function useWorldLoader(): WorldLoader {
         throw new Error(err?.message ?? "Unknown error loading world.");
       }
     },
-    [mainThread, session, setWorld, client, platform, setWorldNotice, setLoadStage]
+    [mainThread, session, setWorld, client, platform, setWorldNotice, setLoadStage, setLoadScene]
   );
 
   // keeps the call established and reloads the scene/script
@@ -255,6 +257,7 @@ export function useWorldLoader(): WorldLoader {
 
       setActiveMatrixRoom(mainThread, session, world.id, publishedScriptUrl);
 
+      setLoadScene(environmentUrl.startsWith("mxc:") ? environmentUrl : undefined);
       if (environmentUrl.startsWith("mxc:")) {
         environmentUrl = session.mediaRepository.mxcUrl(environmentUrl)!;
       }
@@ -270,7 +273,7 @@ export function useWorldLoader(): WorldLoader {
 
       setWorld({ type: "ENTER" });
     },
-    [setWorld, mainThread, session, setWorldNotice, setLoadStage]
+    [setWorld, mainThread, session, setWorldNotice, setLoadStage, setLoadScene]
   );
 
   return {

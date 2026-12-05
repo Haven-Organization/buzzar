@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
-import { Room } from "../../../../matrix";
+import { onRelayDownload, Room } from "../../../../matrix";
 import { MainContext } from "../../../../engine/MainThread";
 import { registerMessageHandler } from "../../../../engine/module/module.common";
 import { FetchProgressMessage, FetchProgressMessageType } from "../../../../engine/utils/fetchWithProgress.game";
@@ -19,7 +19,12 @@ import { usePowerLevels } from "../../../hooks/usePowerLevels";
 import { useOpenOverlayWindow } from "../../../hooks/useOpenOverlayWindow";
 import { OverlayWindow } from "../../../state/overlayWindow";
 import { developerModeAtom } from "../../../state/developerMode";
-import { WorldLoadStage, worldLoadStageAtom, worldLoadPercent } from "../../../state/worldLoadStage";
+import {
+  WorldLoadStage,
+  worldLoadPercent,
+  worldLoadSceneAtom,
+  worldLoadStageAtom,
+} from "../../../state/worldLoadStage";
 import { Dots } from "../../../atoms/loading/Dots";
 
 const LOAD_ERROR_DETAILS = "\n\nDetails: ";
@@ -47,11 +52,15 @@ function useWorldLoadingProgress(): [() => void, WorldLoadProgress] {
   const engine = useMainThreadContext();
   const [loadProgress, setLoadProgress] = useState<WorldLoadProgress>({ loaded: 0, total: 0 });
   const setStage = useSetAtom(worldLoadStageAtom);
+  const scene = useAtomValue(worldLoadSceneAtom);
+  // Buzzar: Haven reported this scene's download (relayed: the page gets the file only once Haven has all of it).
+  const relayed = useRef(false);
 
   useEffect(() => {
     const onFetchProgress = (ctx: MainContext, message: FetchProgressMessage) => {
       const { loaded, total, done } = message.status;
-      setLoadProgress({ loaded, total });
+      // Haven's report already showed the download; the page reading the finished file would restart the bar.
+      if (!relayed.current) setLoadProgress({ loaded, total });
       // Buzzar: the download is over; the engine now builds the world (the old card sat on "100%" meanwhile).
       if (done || (total > 0 && loaded >= total)) {
         setStage((current) =>
@@ -62,7 +71,18 @@ function useWorldLoadingProgress(): [() => void, WorldLoadProgress] {
     return registerMessageHandler(engine, FetchProgressMessageType, onFetchProgress);
   }, [engine, setStage]);
 
+  useEffect(() => {
+    relayed.current = false;
+    if (!scene) return;
+    return onRelayDownload(({ mxc, loaded, total }) => {
+      if (mxc !== scene) return;
+      relayed.current = true;
+      setLoadProgress({ loaded, total });
+    });
+  }, [scene]);
+
   const reset = useCallback(() => {
+    relayed.current = false;
     setLoadProgress({ loaded: 0, total: 0 });
   }, []);
 

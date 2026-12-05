@@ -253,6 +253,13 @@ export class RelayHomeserver {
         content: { membership: "leave" },
       };
       this.pending.rooms.leave[roomId] = { state: { events: [] }, timeline: { events: [leave], limited: false } };
+    } else if (kind === "download") {
+      // A file Haven is still downloading for us: only the loading screen wants to know.
+      const { mxc, loaded, total } = update;
+      if (typeof mxc !== "string" || typeof loaded !== "number") return;
+      const progress = { mxc, loaded, total: typeof total === "number" ? total : 0 };
+      for (const listener of downloadListeners) listener(progress);
+      return;
     } else if (kind === "question") {
       // Haven's question is outside our frame: let go of the mouse so it can be answered.
       if (document.pointerLockElement) document.exitPointerLock();
@@ -581,6 +588,24 @@ function emptySync() {
 }
 
 let active: RelayHomeserver | undefined;
+
+/** How far Haven has got with a file it's fetching for us. total is 0 when the homeserver didn't say. */
+export interface RelayDownloadProgress {
+  mxc: string;
+  loaded: number;
+  total: number;
+}
+
+const downloadListeners = new Set<(progress: RelayDownloadProgress) => void>();
+
+/**
+ * Hears Haven's progress on the files it downloads for us (relayed media arrives whole, so the page's own download
+ * progress only starts once Haven has all of it). Haven versions without it say nothing. Returns the unsubscribe.
+ */
+export function onRelayDownload(listener: (progress: RelayDownloadProgress) => void): () => void {
+  downloadListeners.add(listener);
+  return () => downloadListeners.delete(listener);
+}
 
 /** The relay this session runs on, if it has no sign-in of its own. */
 export function activeRelay(): RelayHomeserver | undefined {

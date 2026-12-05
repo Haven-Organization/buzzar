@@ -13,6 +13,9 @@ export type WorldLoadStage = "download" | "build" | "join" | "enter" | "graphics
 
 export const worldLoadStageAtom = atom<{ stage: WorldLoadStage; since: number }>({ stage: "download", since: 0 });
 
+/** The scene being loaded, as an mxc:// URI (for Haven's progress reports on relayed downloads). */
+export const worldLoadSceneAtom = atom<string | undefined>(undefined);
+
 /** The longest the loader waits for shaders (waitForShadersSettled's cap). */
 export const SHADER_WAIT_MS = 8000;
 

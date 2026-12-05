@@ -40,6 +40,7 @@ Anything not listed is refused. Actions are named, with checked fields: Buzzar n
 | Read my block list | `m.ignored_user_list`, user IDs only |
 | Explore | Public worlds (`room_types` fixed by Haven to worlds) on my server and my saved Explore servers; summaries of one world by ID or alias |
 | Media download | mxc URIs, by Haven, as bytes. Size capped (500 MB); no redirects or other addresses. Encrypted attachments aren't decrypted |
+| Download progress | While Haven downloads a file (`media.download`, not thumbnails), it may push `{ kind: "download", mxc, loaded, total }` updates (bytes; `total` 0 when the homeserver gave no size), a few per second at most. Buzzar's loading screen shows them for the scene. Optional: without them Buzzar shows the size once the file arrives |
 | Leave a world | Worlds only |
 
 ## 2. Allowed with a Confirm
