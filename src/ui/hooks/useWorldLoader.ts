@@ -13,6 +13,7 @@ import {
 } from "../../engine/network/createMatrixNetworkInterface";
 import { enterWorld, loadWorld, reloadWorld } from "../../plugins/thirdroom/thirdroom.main";
 import { worldAtom } from "../state/world";
+import { SHADER_WAIT_MS, WorldLoadStage, worldLoadStageAtom } from "../state/worldLoadStage";
 import { makeWorldNotice, worldNoticeAtom } from "../state/worldNotice";
 import { scriptPolicy, takeEnterWithoutScript } from "../utils/scriptSettings";
 import {
@@ -51,6 +52,12 @@ export function useWorldLoader(): WorldLoader {
   const mainThread = useMainThreadContext();
   const setWorld = useSetAtom(worldAtom);
   const setWorldNotice = useSetAtom(worldNoticeAtom);
+  const setLoadStageAtom = useSetAtom(worldLoadStageAtom);
+  // Buzzar: the loading card's step (WorldLoading moves it from download to build when the download ends).
+  const setLoadStage = useCallback(
+    (stage: WorldLoadStage) => setLoadStageAtom({ stage, since: performance.now() }),
+    [setLoadStageAtom]
+  );
 
   const exitWorldCallback = useCallback(async () => {
     provideMatrixNetworkInterface((matrixNetworkInterface) => {
@@ -67,6 +74,7 @@ export function useWorldLoader(): WorldLoader {
       const roomId = world.id;
 
       markStartup("world load started");
+      setLoadStage("download");
       setWorld({ type: "LOAD", roomId });
 
       // Buzzar: "Enter Without Script" lasts for this visit (scene/script reloads included), not beyond it.
@@ -131,13 +139,19 @@ export function useWorldLoader(): WorldLoader {
         // with your microphone attached, and the next world couldn't attach it: "Local media stream source already
         // connected").
         networkPromise = createMatrixNetworkInterface(mainThread, client, platform, world, options?.instance);
+        // Buzzar: the loading card's steps. Once the world is built, say if the call is what's still pending.
+        let joined = false;
+        networkPromise.then(() => (joined = true)).catch(() => undefined);
         const [matrixNetworkInterface] = await Promise.all([
           networkPromise,
           loadWorld(mainThread, environmentUrl, {
             environmentScriptUrl,
             maxObjectCap,
+          }).then(() => {
+            if (!joined) setLoadStage("join");
           }),
         ]);
+        setLoadStage("enter");
 
         registerMatrixNetworkInterface(matrixNetworkInterface);
         networkPromise = undefined;
@@ -186,7 +200,8 @@ export function useWorldLoader(): WorldLoader {
 
         // Buzzar: the loading card stays up while the world's shaders compile (compiling stalls drawing, which
         // felt like a second of jittery mouse look just after entering).
-        await waitForShadersSettled(mainThread);
+        setLoadStage("graphics");
+        await waitForShadersSettled(mainThread, SHADER_WAIT_MS);
         markStartup("shaders ready");
 
         const audio = getModule(mainThread, AudioModule);
@@ -201,12 +216,13 @@ export function useWorldLoader(): WorldLoader {
         throw new Error(err?.message ?? "Unknown error loading world.");
       }
     },
-    [mainThread, session, setWorld, client, platform, setWorldNotice]
+    [mainThread, session, setWorld, client, platform, setWorldNotice, setLoadStage]
   );
 
   // keeps the call established and reloads the scene/script
   const reloadWorldCallback = useCallback(
     async (world: Room, content: Content) => {
+      setLoadStage("download");
       setWorld({ type: "LOAD", roomId: world.id });
 
       disposeActiveMatrixRoom(mainThread);
@@ -254,7 +270,7 @@ export function useWorldLoader(): WorldLoader {
 
       setWorld({ type: "ENTER" });
     },
-    [setWorld, mainThread, session, setWorldNotice]
+    [setWorld, mainThread, session, setWorldNotice, setLoadStage]
   );
 
   return {

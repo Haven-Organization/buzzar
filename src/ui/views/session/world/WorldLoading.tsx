@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
 import { Room } from "../../../../matrix";
 import { MainContext } from "../../../../engine/MainThread";
@@ -19,6 +19,8 @@ import { usePowerLevels } from "../../../hooks/usePowerLevels";
 import { useOpenOverlayWindow } from "../../../hooks/useOpenOverlayWindow";
 import { OverlayWindow } from "../../../state/overlayWindow";
 import { developerModeAtom } from "../../../state/developerMode";
+import { WorldLoadStage, worldLoadStageAtom, worldLoadPercent } from "../../../state/worldLoadStage";
+import { Dots } from "../../../atoms/loading/Dots";
 
 const LOAD_ERROR_DETAILS = "\n\nDetails: ";
 
@@ -33,22 +35,49 @@ interface WorldLoadProgress {
   total: number;
 }
 
+const STAGE_LABELS: Record<WorldLoadStage, string> = {
+  download: "Downloading scene",
+  build: "Building the world",
+  join: "Joining the call",
+  enter: "Entering",
+  graphics: "Preparing graphics",
+};
+
 function useWorldLoadingProgress(): [() => void, WorldLoadProgress] {
   const engine = useMainThreadContext();
   const [loadProgress, setLoadProgress] = useState<WorldLoadProgress>({ loaded: 0, total: 0 });
+  const setStage = useSetAtom(worldLoadStageAtom);
 
   useEffect(() => {
     const onFetchProgress = (ctx: MainContext, message: FetchProgressMessage) => {
-      setLoadProgress(message.status);
+      const { loaded, total, done } = message.status;
+      setLoadProgress({ loaded, total });
+      // Buzzar: the download is over; the engine now builds the world (the old card sat on "100%" meanwhile).
+      if (done || (total > 0 && loaded >= total)) {
+        setStage((current) =>
+          current.stage === "download" ? { stage: "build", since: performance.now() } : current
+        );
+      }
     };
     return registerMessageHandler(engine, FetchProgressMessageType, onFetchProgress);
-  }, [engine]);
+  }, [engine, setStage]);
 
   const reset = useCallback(() => {
     setLoadProgress({ loaded: 0, total: 0 });
   }, []);
 
   return [reset, loadProgress];
+}
+
+/** Buzzar: re-render now and then while loading, so the bar keeps moving through steps of unknown length. */
+function useTicker(active: boolean, intervalMs = 250) {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => setNow(performance.now()), intervalMs);
+    return () => clearInterval(id);
+  }, [active, intervalMs]);
+  return now;
 }
 
 export function WorldLoading({ world, loading, error }: { world: Room; loading: boolean; error?: Error }) {
@@ -65,6 +94,10 @@ export function WorldLoading({ world, loading, error }: { world: Room; loading: 
   // Buzzar: a plain message, with the technical part (after "Details:") only in Developer Mode.
   const developerMode = useAtomValue(developerModeAtom);
   const [errorSummary, errorDetails] = error ? splitLoadError(error.message) : [];
+  const { stage, since } = useAtomValue(worldLoadStageAtom);
+  const now = useTicker(!error && loading);
+  const downloaded = loadProgress.total > 0 ? loadProgress.loaded / loadProgress.total : undefined;
+  const percent = worldLoadPercent(stage, downloaded, now - since);
 
   useEffect(() => {
     resetLoadProgress();
@@ -130,24 +163,25 @@ export function WorldLoading({ world, loading, error }: { world: Room; loading: 
             desc={creator ? `Created by ${creator}` : undefined}
             content={
               <div className="flex flex-column gap-xs">
-                <Progress
-                  variant="secondary"
-                  max={100}
-                  value={getPercentage(loadProgress.total, loadProgress.loaded)}
-                />
-                <div className="flex justify-between gap-md">
-                  {/* Buzzar: the size isn't known until a download starts, and some servers never say. */}
-                  <Text variant="b3">
-                    {loadProgress.total > 0
-                      ? `Loading Scene: ${getPercentage(loadProgress.total, loadProgress.loaded)}%`
-                      : "Downloading Scene…"}
-                  </Text>
-                  {loadProgress.total > 0 ? (
+                <Progress variant="secondary" max={100} value={percent} />
+                <div className="flex justify-between items-center gap-md">
+                  {/* Buzzar: every step after the download too, with dots that keep moving while the page is busy. */}
+                  <div className="WorldLoading__stage flex items-center gap-xs">
+                    <Text variant="b3">
+                      {stage === "download" && loadProgress.total > 0
+                        ? `${STAGE_LABELS.download}: ${getPercentage(loadProgress.total, loadProgress.loaded)}%`
+                        : STAGE_LABELS[stage]}
+                    </Text>
+                    <Dots size="sm" />
+                  </div>
+                  {stage === "download" && loadProgress.total > 0 ? (
                     <Text variant="b3">{`${bytesToSize(loadProgress.loaded)} / ${bytesToSize(
                       loadProgress.total
                     )}`}</Text>
+                  ) : stage === "download" && loadProgress.loaded > 0 ? (
+                    <Text variant="b3">{bytesToSize(loadProgress.loaded)}</Text>
                   ) : (
-                    loadProgress.loaded > 0 && <Text variant="b3">{bytesToSize(loadProgress.loaded)}</Text>
+                    <Text variant="b3">{`${percent}%`}</Text>
                   )}
                 </div>
               </div>

@@ -5,10 +5,11 @@ export const FetchProgressMessageType = "fetch-progress-message";
 
 export interface FetchProgressMessage {
   type: typeof FetchProgressMessageType;
-  status: { loaded: number; total: number };
+  /** Buzzar: done is set once the whole file has arrived (the only end signal when the size isn't known). */
+  status: { loaded: number; total: number; done?: boolean };
 }
 
-function reportStatus(ctx: GameContext, status: { loaded: number; total: number }) {
+function reportStatus(ctx: GameContext, status: FetchProgressMessage["status"]) {
   ctx.sendMessage<FetchProgressMessage>(Thread.Main, {
     type: FetchProgressMessageType,
     status,
@@ -25,8 +26,8 @@ export async function fetchWithProgress(
   options?: RequestInit,
   onProgress?: (loaded: number, total: number) => void
 ): Promise<Response> {
-  const status = { loaded: 0, total: 0 };
-  const report = (s: { loaded: number; total: number }) =>
+  const status: FetchProgressMessage["status"] = { loaded: 0, total: 0 };
+  const report = (s: FetchProgressMessage["status"]) =>
     onProgress ? onProgress(s.loaded, s.total) : reportStatus(ctx, s);
 
   const response = await fetch(url, options);
@@ -51,6 +52,7 @@ export async function fetchWithProgress(
             report(status);
             controller.enqueue(value);
           }
+        if (!onProgress) reportStatus(ctx, { ...status, done: true });
         controller.close();
       },
     }),
