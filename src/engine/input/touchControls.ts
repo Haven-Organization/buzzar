@@ -66,6 +66,11 @@ export const virtualPad = {
   stick: [0, 0] as [number, number],
   /** Pressed buttons (standard-mapping indices, see PadButton). */
   buttons: new Map<number, number>(),
+  /**
+   * Buttons pressed since the poll last looked. A tap can start and end between two reads when the page is busy
+   * (drawing on the main thread, as in Android's web view), and must still count.
+   */
+  taps: new Set<number>(),
   /** Look movement not sent yet (mouse units). */
   look: [0, 0] as [number, number],
 };
@@ -73,12 +78,14 @@ export const virtualPad = {
 /** A short press of a virtual pad button (long enough for the game to see it). */
 export function pressVirtualButton(button: number, ms = 150) {
   virtualPad.buttons.set(button, 1);
+  virtualPad.taps.add(button);
   setTimeout(() => virtualPad.buttons.delete(button), ms);
 }
 
 export function resetVirtualPad() {
   virtualPad.stick = [0, 0];
   virtualPad.buttons.clear();
+  virtualPad.taps.clear();
   virtualPad.look = [0, 0];
 }
 

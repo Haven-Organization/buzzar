@@ -39,6 +39,11 @@ const SHORTCUTS: [number, string, string][] = [
 ];
 /** How often pads are read (ms): fast enough that even a quick tap is seen. */
 const POLL_INTERVAL_MS = 8;
+/**
+ * The shortest a touch press lasts for the game. The game reads its input once a frame, and a press let go of within
+ * the same frame wasn't seen at all; nor was a tap made between two reads of a busy page.
+ */
+const MIN_TOUCH_PRESS_MS = 100;
 
 const SHORTCUT_BUTTONS = new Set(SHORTCUTS.map(([button]) => button));
 
@@ -54,19 +59,22 @@ function pressShortcut(code: string, key: string) {
 
 /**
  * Starts polling. `enqueue` sends to the game; `active()` says whether game input is wanted right now (no menu or
- * text field in the way). Releases and sticks returning to rest are always sent, so nothing stays held. Returns a
- * function that stops polling.
+ * text field in the way); `touch` is true when the input is the on-screen touch controls'. Releases and sticks returning
+ * to rest are always sent, so nothing stays held. Returns a function that stops polling.
  */
-export function startGamepadPolling(enqueue: Enqueue, active: () => boolean): () => void {
-  if (typeof navigator === "undefined" || !navigator.getGamepads) return () => {};
+export function startGamepadPolling(enqueue: Enqueue, active: (touch: boolean) => boolean): () => void {
+  // Buzzar: the touch controls are read here too, so this runs even where there's no Gamepad API (some web views).
+  if (typeof navigator === "undefined") return () => {};
 
   const buttons = new Map<number, number>();
+  /** When each touch press may be let go of, at the earliest. */
+  const touchHeldUntil = new Map<number, number>();
   let left: [number, number] = [0, 0];
   let last = performance.now();
 
-  const sendButton = (index: number, value: number) => {
+  const sendButton = (index: number, value: number, touch = virtualPad.buttons.has(index)) => {
     if ((buttons.get(index) ?? 0) === value) return;
-    if (value > 0 && !active()) return;
+    if (value > 0 && !active(touch)) return;
     buttons.set(index, value);
     enqueue(InputSourceId.Gamepad, InputComponentId.GamepadButton, value, 0, 0, 0, 0, index);
   };
@@ -84,7 +92,7 @@ export function startGamepadPolling(enqueue: Enqueue, active: () => boolean): ()
     // Buttons: the strongest press across pads. Buttons held when a pad stops being read (unplugged, or another
     // controller picked) are released too.
     const held = [...buttons.keys()].filter((index) => index !== PadButton.Sprint);
-    const touched = [...virtualPad.buttons.keys()];
+    const touched = [...virtualPad.buttons.keys(), ...virtualPad.taps];
     const count = Math.max(
       0,
       ...pads.map((pad) => pad.buttons.length),
@@ -92,7 +100,10 @@ export function startGamepadPolling(enqueue: Enqueue, active: () => boolean): ()
       ...touched.map((index) => index + 1)
     );
     for (let i = 0; i < count; i++) {
-      let value = virtualPad.buttons.get(i) ?? 0;
+      const tapped = virtualPad.taps.delete(i);
+      if (tapped) touchHeldUntil.set(i, now + MIN_TOUCH_PRESS_MS);
+      const touch = tapped || virtualPad.buttons.has(i) || now < (touchHeldUntil.get(i) ?? 0);
+      let value = touch ? 1 : 0;
       for (const pad of pads) {
         const b = pad.buttons[i];
         if (b) value = Math.max(value, b.pressed ? Math.max(b.value, 1) : b.value);
@@ -107,16 +118,20 @@ export function startGamepadPolling(enqueue: Enqueue, active: () => boolean): ()
         }
         continue;
       }
-      sendButton(i, value);
+      sendButton(i, value, touch);
     }
 
     // Sticks: the pad pushed furthest.
     let [lx, ly] = virtualPad.stick;
+    let stickTouched = lx !== 0 || ly !== 0;
     let rx = 0;
     let ry = 0;
     for (const pad of pads) {
       const [ax = 0, ay = 0, bx = 0, by = 0] = pad.axes;
-      if (Math.hypot(ax, ay) > Math.hypot(lx, ly)) [lx, ly] = [ax, ay];
+      if (Math.hypot(ax, ay) > Math.hypot(lx, ly)) {
+        [lx, ly] = [ax, ay];
+        stickTouched = false;
+      }
       if (Math.hypot(bx, by) > Math.hypot(rx, ry)) [rx, ry] = [bx, by];
     }
 
@@ -124,22 +139,22 @@ export function startGamepadPolling(enqueue: Enqueue, active: () => boolean): ()
     const nextLeft: [number, number] = [Math.round(mx * 100) / 100, Math.round(-my * 100) / 100];
     if (nextLeft[0] !== left[0] || nextLeft[1] !== left[1]) {
       const resting = nextLeft[0] === 0 && nextLeft[1] === 0;
-      if (resting || active()) {
+      if (resting || active(stickTouched)) {
         left = nextLeft;
         enqueue(InputSourceId.Gamepad, InputComponentId.GamepadStick, 0, left[0], left[1], 0, 0, 0);
       }
     }
-    sendButton(PadButton.Sprint, Math.hypot(mx, my) >= SPRINT_THRESHOLD ? 1 : 0);
+    sendButton(PadButton.Sprint, Math.hypot(mx, my) >= SPRINT_THRESHOLD ? 1 : 0, stickTouched);
 
     // Touch: drag-to-look, sent as it is (it's already movement, not a rate).
     const [touchX, touchY] = virtualPad.look;
     if (touchX !== 0 || touchY !== 0) {
       virtualPad.look = [0, 0];
-      if (active()) enqueue(InputSourceId.Mouse, InputComponentId.MouseMovement, 0, touchX, touchY, 0, 0, 0);
+      if (active(true)) enqueue(InputSourceId.Mouse, InputComponentId.MouseMovement, 0, touchX, touchY, 0, 0, 0);
     }
 
     const [lookX, lookY] = applyDeadzone(rx, ry);
-    if ((lookX !== 0 || lookY !== 0) && active()) {
+    if ((lookX !== 0 || lookY !== 0) && active(false)) {
       const speed = LOOK_SPEED * dt;
       enqueue(
         InputSourceId.Mouse,

@@ -461,13 +461,15 @@ export const InputModule = defineModule<MainContext, MainInputModule>({
 
     // Buzzar: gamepads and the touch controls (gamepad.main.ts). They drive the game only while no menu or dialog is
     // open and nothing is being typed; releases always get through. A focused button doesn't count: the touch controls
-    // stopped working after tapping the HUD's fullscreen button, which kept focus.
+    // stopped working after tapping the HUD's fullscreen button, which kept focus. A gamepad also needs this window to
+    // have focus (it may be meant for another), but the touch controls don't: they're touched on this page, whose
+    // frame in another app (a widget) can lose focus with nothing to take it back, as they never take it.
     const stopGamepads = startGamepadPolling(
       forceEnqueue,
-      () =>
+      (touch) =>
         inputModule.disableInputStack.length === 0 &&
         !camRigModule.orbiting &&
-        document.hasFocus() &&
+        (touch || document.hasFocus()) &&
         !isTextEntry(document.activeElement)
     );
 

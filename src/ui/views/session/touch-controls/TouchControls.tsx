@@ -79,6 +79,7 @@ function TouchButton({ button, label, className }: { button: number; label: stri
         e.currentTarget.setPointerCapture?.(e.pointerId);
         pointers.current.add(e.pointerId);
         virtualPad.buttons.set(button, 1);
+        virtualPad.taps.add(button);
         setPressed(true);
       }}
       onPointerUp={release}
