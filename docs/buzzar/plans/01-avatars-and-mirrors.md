@@ -230,7 +230,7 @@ avatar stands (top of the podium), facing +Z:
 
 ## Test world on matrix.org
 
-"Buzzar Test Room", `#test-room-buzzar:matrix.org` (public, room v12, type `org.matrix.msc3815.world`). It started on
+"Buzzar Test Room", `#test-room-buzzar:haven.software` (also `#test-room-buzzar:matrix.org`) (public, room v12, type `org.matrix.msc3815.world`). It started on
 2026-11-14 as "Buzzar Mirror Test" and is now the general debug/physics test room. It has:
 
 - the two mirrors (the one you spawn facing starts on, so avatars under test are visible at once);

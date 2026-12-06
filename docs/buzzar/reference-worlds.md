@@ -109,17 +109,19 @@ but **`#mars:thirdroom.dev` does not resolve** (the thirdroom.dev homeserver is 
 
 Copies of the Third Room worlds, so they keep working if thirdroom.io goes away like thirdroom.dev did. Scenes and
 previews were downloaded from thirdroom.io (and matrix.org for Third Room Public). Since 2026-11-18 the copies are public, with their files on matrix.org and a
-`-thirdroom` alias there. Room v12.
+`-thirdroom` alias there. Room v12. On 2026-12-05 every public world moved to a new room owned by `@q:haven.software`
+(the old rooms are tombstoned and invite-only): the main alias is now on haven.software, the matrix.org alias is the
+alternative, and `@watchdog:haven.software` moderates them. Portals now lead to the haven.software aliases.
 
 | World | Alias | Room ID | Original |
 | --- | --- | --- | --- |
-| UK City [Zone 1] | `#uk-city-1-thirdroom:matrix.org` | `!9gr2-kpFzlHOflp0pJ16iV3VT3YwXdzMKkLn1DMznmY` | `#uk-city-1:thirdroom.io` |
-| UK City [Zone 3] | `#uk-city-3-thirdroom:matrix.org` | `!gux66cCAol1SAHBZVMBLP20rAAJF5myfMPmzXhRM2k8` | `#uk-city-3:thirdroom.io` (same scene as Zone 1) |
-| Terra [Installation 2] | `#terra-2-thirdroom:matrix.org` | `!QyxR9XmoepVxRnQLtJ3hZnH-rK1RktbhB9GI3Pwhp14` | `#terra-2:thirdroom.io` |
-| Leon Cathedral Cloisters | `#leon7.6.1-thirdroom:matrix.org` | `!HKpwtijCCFWz36n2fAMF-kd6Syj6ywyXNmn1wSl0E0E` | `#leon7.6.1:thirdroom.io` |
-| WebXR Hall | `#webxr-hall-thirdroom:matrix.org` | `!UhOvjM6EEWO1Hxh4pVhSOyiqZXZ7MMG70i6LZBz-tNQ` | `#webxr-hall:thirdroom.io` |
-| The Court | `#the-court-thirdroom:matrix.org` | `!N9o2hziggDT0JUMCZNJ5yKovcVVGzmfWBu81hc-9HAc` | A copy of a thirdroom.io scene (Basketball Court by Stew004, CC-BY 4.0) |
-| Third Room Public | `#third-room-public-thirdroom:matrix.org` | `!bk1FOsGHROP_NnCpa5zG8fX2IGS5fOrtGMBViy_7n70` | `!VLwehKMAfEmexXKEMQ:matrix.org` (archived) |
+| UK City [Zone 1] | `#uk-city-1-thirdroom:haven.software` | `!KvczvzUx4tjGbHMK5KT_HUKErx8ZG7Xr6DEH9FUOenE` | `#uk-city-1:thirdroom.io` |
+| UK City [Zone 3] | `#uk-city-3-thirdroom:haven.software` | `!lAeVVg2kTyIVDCqR5tlgZDghAPaYZCYrBAP67iQiY98` | `#uk-city-3:thirdroom.io` (same scene as Zone 1) |
+| Terra [Installation 2] | `#terra-2-thirdroom:haven.software` | `!aKtJ1E4E9XQVTpDGX6H-c8_8x8-PHPvIzWm3zfiAwVQ` | `#terra-2:thirdroom.io` |
+| Leon Cathedral Cloisters | `#leon7.6.1-thirdroom:haven.software` | `!QsR2yFFZ_aqZF002angm5AH7Z3_IQqddDXfO-coRhzc` | `#leon7.6.1:thirdroom.io` |
+| WebXR Hall | `#webxr-hall-thirdroom:haven.software` | `!J2UHUqs2b29PkPI_6LMV3-cP9_RlypopEcgRJsgJkh0` | `#webxr-hall:thirdroom.io` |
+| The Court | `#the-court-thirdroom:haven.software` | `!ARrel9j8KNEHFgYJ6wC_yhyUzXXmu0VzYeYJvOszz7s` | A copy of a thirdroom.io scene (Basketball Court by Stew004, CC-BY 4.0) |
+| Third Room Public | `#third-room-public-thirdroom:haven.software` | `!LrAbbRqAy86vceP19Kg5VtSYGG1pWnhEAazlkVOBIKw` | `!VLwehKMAfEmexXKEMQ:matrix.org` (archived) |
 
 Not copied: `#terra-1:thirdroom.io` (byte-identical to Terra 2 apart from its portals) and `#mars:thirdroom.dev`
 (server gone). The copies' files are byte-identical to the originals except for their scene-baked portals, which
