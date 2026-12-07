@@ -168,6 +168,11 @@ export class RenderPipeline {
     this.effectComposer.setPixelRatio(base * this.resolutionScale);
   }
 
+  /** Screen pixels per CSS pixel at full scale (the quality's cap on the screen's density). */
+  getBasePixelRatio() {
+    return this.basePixelRatio;
+  }
+
   setResolutionScale(scale: number) {
     if (scale === this.resolutionScale) return;
     this.resolutionScale = scale;
