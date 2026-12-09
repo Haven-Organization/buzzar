@@ -75,6 +75,7 @@ import { TestCrowdModule } from "./avatar/testCrowd.game";
 import { AvatarPlaceholderSystem } from "./avatar/placeholder.game";
 import { EnableCharacterControllerSystem } from "./player/CharacterController";
 import { CameraRigSystem } from "./player/CameraRig";
+import { RestoreThirdPersonCameraSystem, ThirdPersonCameraCollisionSystem } from "./player/thirdPersonCamera.game";
 import { FallRespawnSystem } from "./player/FallRespawnSystem";
 import { SeatModule, SeatSystem } from "../plugins/seats/seats.game";
 import { PostureModule, PostureSystem } from "../plugins/posture/posture.game";
@@ -130,6 +131,8 @@ export default defineConfig<GameContext>({
 
     WorldLoaderSystem,
 
+    // Buzzar: the third-person camera's wanted position back, before the rig zooms or switches views.
+    RestoreThirdPersonCameraSystem,
     CameraRigSystem,
 
     KinematicCharacterControllerSystem,
@@ -172,6 +175,9 @@ export default defineConfig<GameContext>({
     AnimationSystem,
     // Buzzar: the water, once held Items are placed (the hold pose does that in AnimationSystem).
     SprayStreamSystem,
+
+    // Buzzar: keep the third-person camera out of walls, floors and ceilings (after the avatar has moved).
+    ThirdPersonCameraCollisionSystem,
 
     UpdateMatrixWorldSystem,
 
