@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
-import { onRelayDownload, Room } from "../../../../matrix";
+import { isLocalWorld, onRelayDownload, Room } from "../../../../matrix";
 import { MainContext } from "../../../../engine/MainThread";
 import { registerMessageHandler } from "../../../../engine/module/module.common";
 import { FetchProgressMessage, FetchProgressMessageType } from "../../../../engine/utils/fetchWithProgress.game";
@@ -63,9 +63,7 @@ function useWorldLoadingProgress(): [() => void, WorldLoadProgress] {
       if (!relayed.current) setLoadProgress({ loaded, total });
       // Buzzar: the download is over; the engine now builds the world (the old card sat on "100%" meanwhile).
       if (done || (total > 0 && loaded >= total)) {
-        setStage((current) =>
-          current.stage === "download" ? { stage: "build", since: performance.now() } : current
-        );
+        setStage((current) => (current.stage === "download" ? { stage: "build", since: performance.now() } : current));
       }
     };
     return registerMessageHandler(engine, FetchProgressMessageType, onFetchProgress);
@@ -129,7 +127,8 @@ export function WorldLoading({ world, loading, error }: { world: Room; loading: 
       if (disposed) return;
       const creatorId = stateEvent?.event.sender;
       if (!creatorId) return;
-      setCreator(creatorId);
+      // Buzzar: a world that ships with the app (localWorld.ts) has a made-up creator; it's Buzzar's own.
+      setCreator(isLocalWorld(world) ? "Buzzar" : creatorId);
     });
     return () => {
       disposed = true;
