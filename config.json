@@ -8,6 +8,7 @@
     "includeOwnServer": true,
     "directoryServers": [],
     "suggestedWorlds": [
+      "#home-world:haven.software",
       "#mobile-home-campground:haven.software",
       "#convenience-store:haven.software",
       "#living-room-buzzar:haven.software",
