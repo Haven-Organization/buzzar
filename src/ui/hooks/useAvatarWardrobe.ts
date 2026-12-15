@@ -96,8 +96,9 @@ export function useAvatarWardrobe() {
       }
       if (inWorld) {
         await setWorldAvatar(auth, worldId!, session.userId, scope === "world" ? content : undefined);
-        refreshWorldAvatar(session.userId);
       }
+      // Show it now, in any world (the bundled Home World too), rather than when the profile cache next expires.
+      if (entered) refreshWorldAvatar(session.userId);
       setWearing((w) => ({
         profile: scope === "everywhere" ? content : w?.profile,
         world: scope === "world" ? content : undefined,

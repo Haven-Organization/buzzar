@@ -136,8 +136,9 @@ export function Edit3DAvatar({ renderTrigger, open, onOpenChange }: Edit3DAvatar
       // Profile changes aren't pushed to other clients live, so also update the world we're in.
       if (inWorld) {
         await setWorldAvatar(auth, world.worldId!, session.userId, content);
-        refreshWorldAvatar(session.userId);
       }
+      // Show it now, in any world (the bundled Home World too), rather than when the profile cache next expires.
+      if (world.entered) refreshWorldAvatar(session.userId);
       closeModal();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
