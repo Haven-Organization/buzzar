@@ -62,7 +62,7 @@ export function SetHomeWorldDialog({ room, requestClose }: { room: Room; request
     setError(undefined);
     try {
       await setHomeWorld(session, room.id);
-      setHome({ status: "ready", roomId: room.id });
+      setHome({ status: "ready", roomId: room.id, bundled: false });
       requestClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

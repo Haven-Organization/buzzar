@@ -13,7 +13,7 @@
 
 - Your own avatar (VRM or glTF), everywhere or per world. See [Avatars](/guides/avatars).
 - Seats, objects you can pick up, mirrors and avatar pedestals, as [glTF extensions](/gltf/).
-- A Home world for every account, and a starter scene for new worlds.
+- A Home world that ships with the app (no room needed), and a starter scene for new worlds.
 - A Discover page that lists worlds from any homeserver's public room directory.
 - Portals understand `matrix.to` links and `?via=` servers, follow upgraded rooms, and ask before opening a website.
 - Room version 12 and authenticated media, so it works on current homeservers.

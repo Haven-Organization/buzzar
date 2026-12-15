@@ -2,6 +2,7 @@ import classNames from "classnames";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 
+import { getWorldRoom } from "../../../../matrix";
 import { useMatrix } from "../../../hooks/useMatrix";
 import { useIsMounted } from "../../../hooks/useIsMounted";
 import { overlayVisibilityAtom } from "../../../state/overlayVisibility";
@@ -23,7 +24,7 @@ export function WorldThumbnail() {
 
   useEffect(() => {
     let selectedWorldChanged = false;
-    const world = previewId ? session.rooms.get(previewId) : undefined;
+    const world = getWorldRoom(session, previewId);
     if (world) {
       world.getStateEvent("org.matrix.msc3815.world").then((result: any) => {
         const scenePreviewUrl = result?.event?.content?.scene_preview_url as string | unknown;
@@ -44,6 +45,8 @@ export function WorldThumbnail() {
 
         if (typeof scenePreviewThumbnail === "string")
           setWorldPreview({
+            // Buzzar: a file that ships with the app (localWorld.ts) is the full picture already.
+            url: scenePreviewThumbnail === scenePreviewUrl ? scenePreviewThumbnail : undefined,
             thumbnail: scenePreviewThumbnail,
           });
       });

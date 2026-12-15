@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { Room, Session } from "../../matrix";
+import { HOME_WORLD_PATH, isLocalWorld, Room, Session } from "../../matrix";
 import { roomIdToAlias } from "../utils/matrixUtils";
 import { useWorldLoader } from "./useWorldLoader";
 
@@ -28,7 +28,9 @@ export function useWorldNavigator(session: Session) {
       if (instance) params.set("instance", instance);
       const query = params.toString();
 
-      navigate(`/world/${worldAlias ?? world.id}${query ? `?${query}` : ""}`);
+      // Buzzar: the bundled Home World's address is /world/home (localWorld.ts).
+      const path = isLocalWorld(world) ? HOME_WORLD_PATH : worldAlias ?? world.id;
+      navigate(`/world/${path}${query ? `?${query}` : ""}`);
     },
     [session.rooms, navigate]
   );

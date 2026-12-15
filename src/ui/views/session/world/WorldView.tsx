@@ -3,7 +3,7 @@ import classNames from "classnames";
 import { useAtom, useAtomValue } from "jotai";
 import { useKBar, VisualState } from "kbar";
 
-import { activeRelay, Room } from "../../../../matrix";
+import { activeRelay, isLocalWorld, Room } from "../../../../matrix";
 import {
   installPointerLockTracking,
   requestGamePointerLock,
@@ -77,6 +77,7 @@ export function WorldView({ world }: WorldViewProps) {
   const mainThread = useMainThreadContext();
   const { session } = useMatrix(true);
   const { getPowerLevel, canSendStateEvent } = usePowerLevels(world);
+  const local = isLocalWorld(world);
   const canEditScene = canSendStateEvent("org.matrix.msc3815.world", getPowerLevel(session.userId));
   const calls = useCalls(session);
   const activeCall = useRoomCall(calls, world.id);
@@ -355,14 +356,15 @@ export function WorldView({ world }: WorldViewProps) {
         return;
       }
 
-      if (e.key === "Enter" && !overlayVisible && !worldChatVisible) {
+      // Buzzar: a world that ships with the app (localWorld.ts) has no chat.
+      if (e.key === "Enter" && !overlayVisible && !worldChatVisible && !local) {
         if (document.activeElement !== document.body) return;
         document.exitPointerLock();
         setWorldChatVisibility(true);
         return;
       }
     },
-    [worldChatVisible, overlayVisible, editorEnabled]
+    [worldChatVisible, overlayVisible, editorEnabled, local]
   );
 
   useEvent(
@@ -430,7 +432,8 @@ export function WorldView({ world }: WorldViewProps) {
           </div>
         )}
       {isWorldEntered && !overlayVisible && !worldChatVisible && !editorEnabled && <DragLookHint />}
-      {isWorldEntered && <IdleLeave world={world} />}
+      {/* Buzzar: alone in a world that ships with the app, nobody sees you idle: nothing to leave for. */}
+      {isWorldEntered && !local && <IdleLeave world={world} />}
       <MuteButtonAction activeCall={activeCall} showToast={showToast} />
       <MembersDialogAction />
       <ShortcutDialogAction />
@@ -440,12 +443,12 @@ export function WorldView({ world }: WorldViewProps) {
       {!("isBeingCreated" in world) && <WorldUpgradedDialog world={world} />}
       <Stats statsEnabled={statsEnabled} />
       <div className={classNames("WorldView__chat flex", { "WorldView__chat--open": worldChatVisible })}>
-        {!("isBeingCreated" in world) && !editorEnabled && (!hudHidden || worldChatVisible) && (
+        {!("isBeingCreated" in world) && !local && !editorEnabled && (!hudHidden || worldChatVisible) && (
           <WorldChat open={worldChatVisible} room={world} onClose={closeChat} />
         )}
       </div>
       {/* Buzzar (Third Room #398): Share Screen, opened by Alt + S, the call panel or the touch More panel. */}
-      {world && canShareScreens() && (
+      {world && !local && canShareScreens() && (
         <ScreenShareDialog
           open={screenShareOpen}
           onOpenChange={setScreenShareOpen}

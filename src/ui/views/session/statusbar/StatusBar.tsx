@@ -3,7 +3,7 @@ import { useMatch } from "react-router-dom";
 import { useAtom, useSetAtom } from "jotai";
 import classNames from "classnames";
 
-import { Session } from "../../../../matrix";
+import { getWorldRoom, Session } from "../../../../matrix";
 import { Text } from "../../../atoms/text/Text";
 import { useMatrix } from "../../../hooks/useMatrix";
 import { useResumePlay } from "../../../hooks/useResumePlay";
@@ -76,7 +76,7 @@ export function StatusBar() {
   const homeMatch = useMatch({ path: "/", end: true });
   const isHome = homeMatch !== null;
   const [knownWorldId] = useWorldPath();
-  const world = knownWorldId ? session.rooms.get(knownWorldId) : undefined;
+  const world = getWorldRoom(session, knownWorldId);
   const [showWorldName] = useLocalStorage(LOCAL_STORAGE_SHOW_WORLD_NAME, false);
   const touchControls = useTouchControlsEnabled();
 

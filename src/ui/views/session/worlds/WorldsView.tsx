@@ -63,7 +63,7 @@ import { developerModeAtom } from "../../../state/developerMode";
 import PlanetIC from "../../../../../res/ic/planet.svg";
 import AddIC from "../../../../../res/ic/add.svg";
 import ChevronBottomIC from "../../../../../res/ic/chevron-bottom.svg";
-import { activeRelay } from "../../../../matrix";
+import { activeRelay, getLocalWorld, HOME_WORLD_ID } from "../../../../matrix";
 import "./WorldsView.css";
 import { confirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { useJoinedMemberCount } from "../../../hooks/useJoinedMemberCount";
@@ -137,6 +137,12 @@ function YourWorlds() {
   const { worldId, entered } = useAtomValue(worldAtom);
   const setOverlayWindow = useSetAtom(overlayWindowAtom);
   const [filter, setFilter] = useState("");
+  // Buzzar: the Home World that ships with the app (localWorld.ts) isn't a room you've joined: listed first.
+  const home = useAtomValue(homeWorldAtom);
+  const bundledHome = home.status === "ready" && home.bundled ? getLocalWorld(session, HOME_WORLD_ID) : undefined;
+  const showHome =
+    !!bundledHome &&
+    [bundledHome.name ?? "", "home world"].some((v) => v.toLowerCase().includes(filter.trim().toLowerCase()));
 
   // Buzzar: every call of each world (its instances: src/matrix/instances.ts, and a peer-to-peer call if any).
   const groupCalls = useMemo(() => {
@@ -180,13 +186,17 @@ function YourWorlds() {
       </div>
       <Scroll type="hover">
         <div className="TileScreen__body">
-          {worlds.length === 0 ? (
+          {worlds.length === 0 && (
             <div className="flex flex-column items-start gap-sm">
               <Text variant="b2">You haven’t joined any worlds yet. Find some in Explore, or make your own.</Text>
               <Button onClick={() => setOverlayWindow({ type: OverlayWindow.CreateWorld })}>Create World</Button>
             </div>
-          ) : (
+          )}
+          {(worlds.length > 0 || showHome) && (
             <WorldTileGrid>
+              {showHome && bundledHome && (
+                <BundledHomeTile room={bundledHome} isHere={entered && worldId === HOME_WORLD_ID} />
+              )}
               {shown.map((room) => (
                 <YourWorldTile
                   key={room.id}
@@ -232,6 +242,35 @@ function useJoinedWorldPreview(room: Room) {
 }
 
 const NO_CALLS: GroupCall[] = [];
+
+/** Buzzar: the Home World that ships with the app: no members, chat, invites or menu, as it's yours alone. */
+function BundledHomeTile({ room, isHere }: { room: Room; isHere: boolean }) {
+  const returnToWorld = useReturnToWorld();
+  const preview = useJoinedWorldPreview(room).preview;
+  return (
+    <WorldTile
+      isActive={isHere}
+      imageSrc={preview}
+      fallback={<TileFallback name="Home" color="var(--usercolor1)" />}
+      title="Home World"
+      subtitle={
+        <Text variant="b3" color="surface-low">
+          Comes with Buzzar. Just you, no call.
+        </Text>
+      }
+      badge={isHere ? "You're here" : "Home"}
+      action={
+        isHere ? (
+          <Button size="sm" variant="primary" onClick={() => returnToWorld()}>
+            Return
+          </Button>
+        ) : (
+          <EnterWorldButton room={room} size="sm" label="Enter" />
+        )
+      }
+    />
+  );
+}
 
 function YourWorldTile({ room, groupCalls, isHere }: { room: Room; groupCalls: GroupCall[]; isHere: boolean }) {
   const { session, platform } = useMatrix(true);

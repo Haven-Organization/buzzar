@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
-import { Room, RoomStatus, Session } from "../../../../matrix";
+import { isLocalWorld, Room, RoomStatus, Session } from "../../../../matrix";
 import "./WorldPreview.css";
 import { Button } from "../../../atoms/button/Button";
 import { WorldPreviewCard } from "../../components/world-preview-card/WorldPreviewCard";
@@ -159,7 +159,8 @@ export function EnterWorldButton({
       setLoading(false);
       return;
     }
-    if (micPermission === "granted") {
+    // Buzzar: no call in a world that ships with the app (localWorld.ts), so no microphone to ask for.
+    if (micPermission === "granted" || isLocalWorld(room)) {
       setLoading(false);
       handleLoadWorld();
       return;

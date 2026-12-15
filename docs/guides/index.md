@@ -15,7 +15,7 @@ Buzzar continues [Third Room](/guides/third-room), the Matrix.org Foundation's v
 - :globe_with_meridians: **3D worlds**: Join public worlds or make your own, for hanging out, events or projects.
 - :link: **Decentralized**: Your data lives on your homeserver, not with one company. Anyone can run a homeserver.
 - :bust_in_silhouette: **Your own avatar**: Wear the same avatar everywhere, or a different one per world. See [Avatars](/guides/avatars).
-- :house: **A home world**: Every account gets its own Home world to start in.
+- :house: **A home world**: Buzzar comes with a Home world to start in, just for you. You can make any other world your home instead.
 - :handshake: **Interoperable**: Worlds are ordinary Matrix rooms, and Buzzar reads Third Room's world format and glTF extensions.
 
 ## Getting Started

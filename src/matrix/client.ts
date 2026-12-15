@@ -519,9 +519,11 @@ export class Client {
     // Remember which rooms to fetch first next time.
     session.roomsLoaded.then(() => {
       const home = client.getAccountData("org.matrix.msc3815.world.home" as never)?.getContent() as
-        | { room_id?: string }
+        | { room_id?: string; custom?: boolean }
         | undefined;
-      if (!relay) setStartRooms(info.userId, [typeof home?.room_id === "string" ? home.room_id : undefined]);
+      // Only a Home World you chose is a room: the default one ships with Buzzar (localWorld.ts).
+      const homeRoom = home?.custom && typeof home.room_id === "string" ? home.room_id : undefined;
+      if (!relay) setStartRooms(info.userId, [homeRoom]);
     });
     // Rooms come with only their latest few events; chats page back for more when they're opened.
     await client.startClient({ lazyLoadMembers: true, initialSyncLimit: 3, slidingSync });

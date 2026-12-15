@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
 import { useSetAtom } from "jotai";
 import classNames from "classnames";
 
-import { GroupCall, Room, Session } from "../../../../matrix";
+import { GroupCall, isLocalWorld, Room, Session } from "../../../../matrix";
 import { IconButton } from "../../../atoms/button/IconButton";
 import { Tooltip } from "../../../atoms/tooltip/Tooltip";
 import { Hotbar, HotbarSlot } from "../../components/hotbar/Hotbar";
@@ -170,7 +170,9 @@ export function WorldControls({
   }, [mainThread, showNames]);
 
   // Buzzar (Third Room #398): screen sharing, where the browser can (not phones).
-  const showScreenShare = useMemo(() => canShareScreens(), []);
+  // Buzzar: nobody to share with in a world that ships with the app (localWorld.ts).
+  const local = isLocalWorld(world);
+  const showScreenShare = useMemo(() => !local && canShareScreens(), [local]);
   const setScreenShareOpen = useSetAtom(screenShareDialogAtom);
   const [, screenShareState] = useScreenShare();
   const sharingScreen = !!screenShareState?.sharing;

@@ -1,4 +1,4 @@
-import { Room, Session } from "../../matrix";
+import { getWorldRoom, Room, Session } from "../../matrix";
 import { MainContext } from "../MainThread";
 import { defineModule, getModule, registerMessageHandler, Thread } from "../module/module.common";
 import { createDisposables } from "../utils/createDisposables";
@@ -417,7 +417,7 @@ function handleReadEventsAction(
 export function setActiveMatrixRoom(ctx: MainContext, session: Session, roomId: string, scriptUrl?: string) {
   const matrixModule = getModule(ctx, MatrixModule);
 
-  const room = session.rooms.get(roomId);
+  const room = getWorldRoom(session, roomId);
 
   if (!room) {
     throw new Error("Cannot find room");

@@ -32,6 +32,7 @@ import {
 } from "../../../utils/avatarMatrix";
 import { renderAvatarPreview } from "../../../utils/avatarPreview";
 import { FileDetailsFields, useFileDetails } from "../../components/file-details/FileDetails";
+import { isLocalWorldId } from "../../../../matrix";
 
 interface Edit3DAvatarProps {
   renderTrigger?: (openModal: () => void) => ReactNode;
@@ -55,7 +56,7 @@ export function Edit3DAvatar({ renderTrigger, open, onOpenChange }: Edit3DAvatar
   const [previewInfo, setPreviewInfo] = useState<AutoUploadInfo>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
-  const inWorld = world.entered && !!world.worldId;
+  const inWorld = world.entered && !!world.worldId && !isLocalWorldId(world.worldId);
   // Buzzar: the avatar file's own Description and Version, saved back into it if changed.
   const details = useFileDetails();
   const { loadFrom } = details;

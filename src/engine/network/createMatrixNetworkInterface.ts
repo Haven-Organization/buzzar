@@ -12,6 +12,7 @@ import {
   activeRelay,
   SoloCall,
   soloNotice,
+  isLocalWorld,
   LiveKitCall,
   GroupCall,
   LocalMedia,
@@ -200,7 +201,12 @@ async function othersInLiveKit(session: Session, world: Room): Promise<boolean> 
  * a word: nobody is missed. One with players in it is asked about, as they won't be seen or heard. Throws NoCall to
  * enter alone.
  */
-export async function fallbackCall(session: Session, world: Room, failed: GroupCall, reason: string): Promise<GroupCall> {
+export async function fallbackCall(
+  session: Session,
+  world: Room,
+  failed: GroupCall,
+  reason: string
+): Promise<GroupCall> {
   if (activeRelay() || failed.method !== "livekit") throw new NoCall(reason);
   if (await othersInLiveKit(session, world)) {
     const choice = await chooseDialog({
@@ -234,18 +240,24 @@ export async function createMatrixNetworkInterface(
     throw new Error("You must initialize the client session before creating the network interface");
   }
 
+  // Buzzar: a world that ships with the app (the bundled Home World, localWorld.ts) has no room to call in: you're
+  // in it on your own, and nobody needs telling why.
+  const local = isLocalWorld(world);
+
   // Buzzar: in Haven without a sign-in, chat and the call are for the world we say we're in (relay.ts).
-  await activeRelay()?.enterWorld(world.id);
+  if (!local) await activeRelay()?.enterWorld(world.id);
 
   let notice: string | undefined;
   let groupCall: GroupCall;
-  try {
-    groupCall = await chooseWorldCall(session, world, requestedInstance);
-  } catch (error) {
-    if (!(error instanceof NoCall)) throw error;
-    groupCall = new SoloCall(world.id);
-    notice = soloNotice(error.message);
-  }
+  if (local) groupCall = new SoloCall(world.id);
+  else
+    try {
+      groupCall = await chooseWorldCall(session, world, requestedInstance);
+    } catch (error) {
+      if (!(error instanceof NoCall)) throw error;
+      groupCall = new SoloCall(world.id);
+      notice = soloNotice(error.message);
+    }
 
   let stream;
   if (!(groupCall instanceof SoloCall))
@@ -292,7 +304,7 @@ export async function createMatrixNetworkInterface(
 
   // Buzzar: this device may still be listed in the world's call of the other kind (an app closed without leaving,
   // before switching kinds): drop that, or others are offered a call with a ghost of us in it.
-  removeOwnMembership(session, world, groupCall.method === "livekit" ? "mesh" : "livekit");
+  if (!local) removeOwnMembership(session, world, groupCall.method === "livekit" ? "mesh" : "livekit");
   // And from the world's other instances (instances.ts).
   if (groupCall instanceof LiveKitCall) removeOwnMembership(session, world, "livekit", false, groupCall.instance);
   setCurrentInstance(groupCall instanceof LiveKitCall ? { roomId: world.id, instance: groupCall.instance } : undefined);

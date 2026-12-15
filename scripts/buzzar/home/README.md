@@ -27,4 +27,4 @@ node_modules/.bin/vite-node scripts/buzzar/bake-gltf.ts -- home.glb public/world
   --map home-map.webp --map-min -41.6,-41.6 --map-max 41.6,41.6
 ```
 
-Then bump `home.version` in `res/defaultWorlds.json` so existing Home Worlds pick up the new scene.
+Then bump `home.version` in `res/defaultWorlds.json`. The Home World is loaded straight from `public/worlds/home` (it isn't a room), so the new scene ships with the next build. The Create World starter scene points at the shared copy in `res/sharedMedia.json`, so run `scripts/buzzar/sync-shared-media.mjs` too.

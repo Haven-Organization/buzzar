@@ -22,6 +22,7 @@ import {
 } from "../utils/avatarMatrix";
 import { refreshWorldAvatar } from "../../engine/avatar/avatar.main";
 import { worldAtom } from "../state/world";
+import { isLocalWorldId } from "../../matrix";
 
 export interface Wearing {
   profile?: AvatarContent;
@@ -40,7 +41,8 @@ export function stripSaved(avatar: AvatarContent): AvatarContent {
 export function useAvatarWardrobe() {
   const { session, platform, client } = useMatrix(true);
   const { worldId, entered } = useAtomValue(worldAtom);
-  const inWorld = entered && !!worldId;
+  // Buzzar: a world that ships with the app (localWorld.ts) has nowhere to keep a world-only avatar.
+  const inWorld = entered && !!worldId && !isLocalWorldId(worldId);
 
   const [collection, setCollection] = useState<AvatarCollection>();
   const [wearing, setWearing] = useState<Wearing>();

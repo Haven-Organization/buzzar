@@ -6,14 +6,15 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { KBarProvider } from "kbar";
 
 import "./SessionView.css";
+import { getWorldRoom, Room, Session } from "../../../matrix";
 import { useInitMainThreadContext, MainThreadContextProvider } from "../../hooks/useMainThread";
 import { Overlay } from "./overlay/Overlay";
 import { StatusBar } from "./statusbar/StatusBar";
 import { LoadingScreen } from "../components/loading-screen/LoadingScreen";
-import { useHomeWorldCheck, waitForRoom } from "../../hooks/useHomeWorld";
+import { useHomeWorldCheck } from "../../hooks/useHomeWorld";
 import { useWorldNavigator } from "../../hooks/useWorldNavigator";
 import { enterHomeOnStartupAtom, homeWorldAtom } from "../../state/homeWorld";
-import { HomeWelcome } from "./HomeWelcome";
+import { LegacyHomeWorldDialog } from "./LegacyHomeWorldDialog";
 import { useBuzzarSpace } from "../../hooks/useBuzzarSpace";
 import { useReadSync } from "../../hooks/useReadSync";
 import { useMatrix } from "../../hooks/useMatrix";
@@ -34,6 +35,20 @@ import { useCustomItemsSync, useItemClonesSync } from "../../hooks/useItemClones
 import { useAutoRunSync } from "../../hooks/useAutoRun";
 import { ConfirmDialogHost } from "../components/confirm-dialog/ConfirmDialog";
 import { CallMethodDialogHost } from "../components/call-method-dialog/CallMethodDialog";
+
+/** Resolves with a world's room once it's here (a chosen Home World can lag a moment behind start-up's sync). */
+function waitForWorldRoom(session: Session, roomId: string, timeoutMs = 30_000): Promise<Room> {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const check = () => {
+      const room = getWorldRoom(session, roomId);
+      if (room) return resolve(room);
+      if (Date.now() - started > timeoutMs) return reject(new Error("The Home World didn't arrive in time"));
+      window.setTimeout(check, 250);
+    };
+    check();
+  });
+}
 
 function RegisterKBarActions() {
   useUserProfileAction();
@@ -60,7 +75,8 @@ function EnterHomeOnStartup({ worldId, worldAlias }: { worldId?: string; worldAl
       selectWorld(homeWorldId);
       return;
     }
-    waitForRoom(session, homeWorldId)
+    // The bundled Home World is always there; a chosen one may not have come through sync yet.
+    waitForWorldRoom(session, homeWorldId)
       .then((room) => {
         setOverlayVisible(false);
         navigateEnterWorld(room);
@@ -115,8 +131,8 @@ export default function SessionView() {
               {overlayVisible && <Overlay />}
               {!editorEnabled && !(hudHidden && !overlayVisible) && <StatusBar />}
               <FirefoxPerfAlert />
-              {/* Buzzar: no Home World yet: offer to create it (unless arriving at a particular world). */}
-              {!worldId && !worldAlias && <HomeWelcome />}
+              {/* Buzzar: a Home World room an earlier Buzzar made: leave it or keep it (once). */}
+              <LegacyHomeWorldDialog />
               {/* Buzzar: world scripts ask here before reading the chat or posting as you. */}
               <ScriptConsent />
               {/* Buzzar: "Confirm your identity" after sign-in. In here so it can pause the player while it's open. */}

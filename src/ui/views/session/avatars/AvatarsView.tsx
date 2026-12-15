@@ -8,7 +8,7 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
 
-import { GroupCall } from "../../../../matrix";
+import { GroupCall, isLocalWorldId } from "../../../../matrix";
 import { useOpenDetails } from "../../../hooks/useOpenDetails";
 import { stripSaved, useAvatarWardrobe } from "../../../hooks/useAvatarWardrobe";
 import { Content } from "../../../atoms/content/Content";
@@ -102,7 +102,8 @@ export function AvatarsView() {
   const ctx: TileContext = {
     busy,
     savePreview,
-    inWorld,
+    // Buzzar: no world-only avatars in a world that ships with the app (localWorld.ts).
+    inWorld: inWorld && !isLocalWorldId(worldId),
     wear,
     bookmark,
     unbookmark,

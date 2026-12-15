@@ -14,6 +14,7 @@
 import type { BuiltinAvatar } from "../../engine/avatar/avatar.common";
 import { BUILTIN_AVATARS as BUILTINS, parseBuiltinUploadKey } from "../../engine/avatar/avatar.common";
 import { getAccountData } from "./legacyAccountData";
+import { isLocalWorldId } from "../../matrix/localWorld";
 export const AVATAR_KEY = "software.haven.world.avatar";
 /**
  * The key's name before 2026-11-17. Still read when the new key is absent, and removed whenever Buzzar writes the
@@ -77,6 +78,8 @@ export async function fetchMemberContent(
   roomId: string,
   userId: string
 ): Promise<Record<string, unknown> | undefined> {
+  // Buzzar: a world that ships with the app (localWorld.ts) has no member events: nothing to ask the server.
+  if (isLocalWorldId(roomId)) return undefined;
   const res = await request(auth, "GET", `/_matrix/client/v3/rooms/${enc(roomId)}/state/m.room.member/${enc(userId)}`);
   if (!res.ok) return undefined;
   return (await res.json()) as Record<string, unknown>;
@@ -132,6 +135,8 @@ export async function setWorldAvatar(
   userId: string,
   avatar: AvatarContent | undefined
 ) {
+  // A world that ships with the app has no member event to keep an avatar in: there, your default one is worn.
+  if (isLocalWorldId(roomId)) return;
   const current = await fetchMemberContent(auth, roomId, userId);
   if (!current || current.membership !== "join") throw new Error("You must be joined to the world to set its avatar");
 

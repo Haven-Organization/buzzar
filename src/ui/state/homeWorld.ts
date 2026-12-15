@@ -1,12 +1,17 @@
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 
+import type { Room } from "../../matrix";
+
 /** Buzzar: enter your Home World when Buzzar starts (Settings → Worlds; this browser). On by default. */
 export const enterHomeOnStartupAtom = atomWithStorage("buzzar.enterHomeOnStartup", true);
 
-/** Buzzar: whether you have a Home World, once checked at startup (hooks/useHomeWorld). */
-export type HomeWorldState = { status: "checking" } | { status: "none" } | { status: "ready"; roomId: string };
+/**
+ * Buzzar: your Home World, once checked at startup (hooks/useHomeWorld). `bundled`: the one that ships with Buzzar
+ * (HOME_WORLD_ID, matrix/localWorld.ts); otherwise a world you chose.
+ */
+export type HomeWorldState = { status: "checking" } | { status: "ready"; roomId: string; bundled: boolean };
 export const homeWorldAtom = atom<HomeWorldState>({ status: "checking" });
 
-/** Buzzar: "Skip for Now" on the welcome screen, for this session. */
-export const homeWelcomeSkippedAtom = atom(false);
+/** Buzzar: Home World rooms an earlier Buzzar made for you, still joined and not kept (LegacyHomeWorldDialog). */
+export const legacyHomeWorldsAtom = atom<Room[]>([]);
