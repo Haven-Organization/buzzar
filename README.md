@@ -24,6 +24,49 @@ Documentation: **[haven.software/buzzar/docs](https://haven.software/buzzar/docs
 [engine and networking](https://haven.software/buzzar/docs/guides/architecture) work. Roadmap and VRChat feature-parity
 checklist: [docs/buzzar](./docs/buzzar/).
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/home-world-mirror.webp" alt="A Pikachu avatar in a mirror in Buzzar's Home World, with avatar pedestals behind it">
+      <br><sub>Check your look in a mirror in Buzzar's Home World, which comes with the app.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/trampoline-court.webp" alt="A purple Buzzar trampoline on an outdoor basketball court">
+      <br><sub>Certain other VR chatting games charge $10 a month to spawn a trampoline. In Buzzar it comes included as a
+      default Item.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/water-gun-warehouse.webp" alt="Holding a green water gun in a neon-lit 80s warehouse">
+      <br><sub>Create and share your own holdable Items, limited only by your imagination.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/water-gun-pedestal.webp" alt="A water gun on a pedestal under a card with its creator and license">
+      <br><sub>Pick up Items from pedestals, with their creator and license shown.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/avatars.webp" alt="The Avatars screen with a grid of uploaded avatars">
+      <br><sub>Upload VRM and glTF avatars and switch between them whenever you like.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/worlds.webp" alt="The Worlds screen listing Buzzar's Home World and public worlds">
+      <br><sub>Your worlds, and public worlds from across Matrix.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/camping-resort.webp" alt="An avatar outside a café beside picnic tables and a playground">
+      <br><sub>Hang out at the Mobile Home Camping Resort.</sub>
+    </td>
+    <td width="50%"></td>
+  </tr>
+</table>
+
 ## Getting Started
 
 Use the hosted app at **[buzzar.haven.software](https://buzzar.haven.software)** with any Matrix account, or see
